@@ -1,0 +1,33 @@
+.app-shell { max-width: 1160px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 36px; background: #065f46; color: white; border-radius: 7px 7px 13px 7px; font-size: 21px; }
+.camera-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.step-label { font-size: 10px; font-weight: 700; letter-spacing: .15em; color: #065f46; }
+.status-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 100px; padding: 6px 9px; font-size: 11px; font-weight: 600; color: #475569; background: #f1f5f9; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-badge.ready { color: #065f46; background: #d1fae5; }
+.status-badge.starting { color: #92400e; background: #fef3c7; }
+.status-badge.error { color: #991b1b; background: #fee2e2; }
+.camera-stage { position: relative; aspect-ratio: 4 / 3; background: #101b1b; overflow: hidden; isolation: isolate; }
+.camera-video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.camera-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 24px; text-align: center; background: #101b1b; }
+.empty-icon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid #354443; border-radius: 18px; color: #a7c8bc; }
+.empty-icon svg { width: 30px; height: 30px; }
+.scan-overlay { position: absolute; inset: 0; pointer-events: none; }
+.image-bounds { position: absolute; overflow: hidden; }
+.scan-region { position: absolute; border: 2px solid #6ee7b7; border-radius: 4px; }
+.scan-move { position: absolute; inset: 0; width: 100%; height: 100%; background: rgb(16 185 129 / .06); cursor: move; }
+.scan-move, .scan-handle { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.scan-move:focus-visible, .scan-handle:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+.scan-handle { position: absolute; width: min(44px, 45%); height: min(44px, 45%); background: transparent; border: 0; }
+.scan-handle::after { content: ''; position: absolute; width: 12px; height: 12px; border: 2px solid white; border-radius: 3px; background: #047857; }
+.nw { top: -2px; left: -2px; cursor: nwse-resize; }
+.ne { top: -2px; right: -2px; cursor: nesw-resize; }
+.sw { bottom: -2px; left: -2px; cursor: nesw-resize; }
+.se { bottom: -2px; right: -2px; cursor: nwse-resize; }
+.nw::after { top: 0; left: 0; }
+.ne::after { top: 0; right: 0; }
+.sw::after { bottom: 0; left: 0; }
+.se::after { bottom: 0; right: 0; }
+@media (max-width: 850px) { .camera-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+@media (max-width: 480px) { .app-shell { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); } .camera-stage { aspect-ratio: 3 / 4; } }
+@media (orientation: landscape) and (max-height: 600px) { .camera-stage { aspect-ratio: 16 / 9; } }
