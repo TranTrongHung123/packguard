@@ -7,7 +7,16 @@ export interface SavedVideo {
   mimeType: string
   blob: Blob
   outcome: 'complete' | 'interrupted' | 'incomplete'
+  shopId?: string
+  userId?: string
+  syncStatus?: 'pending' | 'uploading' | 'synced' | 'error'
+  syncError?: string
+  nextRetryAt?: number
+  attempts?: number
+  leaseOwner?: string
+  leaseUntil?: number
 }
+export interface RecordingIdentity { shopId: string; userId: string; employeeCode: string }
 export interface VideoStore {
   list(): Promise<SavedVideo[]>
   add(video: SavedVideo): Promise<void>

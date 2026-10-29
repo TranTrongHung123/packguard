@@ -1,0 +1,65 @@
+-- GoTrue revokes sessions between writing the hash and writing app_metadata.
+-- Capture valid target sessions before that write, within the SAME transaction.
+-- The deferred guard consumes this private snapshot at commit; a failed guard
+-- rolls back the hash, metadata, session deletion and snapshot together.
+create table private.password_session_snapshots (
+  transaction_id bigint not null,
+  user_id uuid not null,
+  session_ids uuid[] not null,
+  primary key (transaction_id, user_id)
+);
+alter table private.password_session_snapshots enable row level security;
+revoke all on private.password_session_snapshots from public, anon, authenticated, service_role;
+
+create function private.capture_password_sessions() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.encrypted_password is distinct from old.encrypted_password
+     and exists(select 1 from public.profiles where id=new.id) then
+    insert into private.password_session_snapshots(transaction_id,user_id,session_ids)
+      select txid_current(),new.id,coalesce(array_agg(id),'{}'::uuid[]) from auth.sessions
+      where user_id=new.id and (not_after is null or not_after>now())
+      on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.capture_password_sessions() from public, anon, authenticated, service_role;
+create trigger packguard_capture_password_sessions before update of encrypted_password on auth.users
+  for each row execute function private.capture_password_sessions();
+
+create or replace function private.password_transition() returns trigger language plpgsql security definer set search_path = '' as $$
+declare target public.profiles; actor public.profiles; final_user auth.users; op jsonb;
+  previous_nonce text := coalesce(old.raw_app_meta_data->'packguard_password'->>'nonce','');
+  prior_sessions uuid[];
+begin
+  if new.encrypted_password is not distinct from old.encrypted_password then return new; end if;
+  select * into target from public.profiles where id=new.id for update;
+  if target.id is null then return new; end if;
+  delete from private.password_session_snapshots where transaction_id=txid_current() and user_id=new.id
+    returning session_ids into prior_sessions;
+  select * into final_user from auth.users where id=new.id;
+  op:=final_user.raw_app_meta_data->'packguard_password';
+  if op is null or coalesce(op->>'nonce','') = previous_nonce or coalesce(op->>'expected_nonce','') <> previous_nonce then
+    raise exception 'Use PackGuard password flow' using errcode='42501';
+  end if;
+  select * into actor from public.profiles where id=(op->>'actor_id')::uuid and active;
+  if actor.id is null then raise exception 'Password authorization expired' using errcode='42501'; end if;
+  if op->>'kind'='reset' then
+    if actor.role<>'owner' or actor.must_change_password or target.role<>'employee' or actor.shop_id<>target.shop_id
+      or not exists(select 1 from auth.sessions where user_id=actor.id and id::text=op->>'actor_session_id' and (not_after is null or not_after>now()))
+      or not exists(select 1 from auth.sessions where user_id=actor.id and id::text=op->>'proof_session_id' and (not_after is null or not_after>now())) then
+      raise exception 'Employee not authorized' using errcode='42501';
+    end if;
+  elsif op->>'kind'='change' then
+    if actor.id<>target.id
+      or not coalesce((op->>'actor_session_id')::uuid = any(prior_sessions),false)
+      or not coalesce((op->>'proof_session_id')::uuid = any(prior_sessions),false) then
+      raise exception 'Current password proof required' using errcode='42501';
+    end if;
+  else raise exception 'Invalid password operation'; end if;
+  update public.profiles set must_change_password=(op->>'kind'='reset') where id=new.id;
+  delete from auth.sessions where user_id=new.id;
+  return new;
+end;
+$$;

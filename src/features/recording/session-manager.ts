@@ -1,4 +1,4 @@
-import type { RecorderFactory, RecorderPort, RecordingState, SavedVideo, VideoStore } from './types.ts'
+import type { RecorderFactory, RecorderPort, RecordingState, SavedVideo, VideoStore, RecordingIdentity } from './types.ts'
 
 export const initialRecordingState: RecordingState = { status: 'loading', code: null, startedAt: null, message: 'Đang đọc video cục bộ…', videos: [], recovery: [], gaps: [] }
 type Current = { id: string; code: string; recorder: RecorderPort }
@@ -20,8 +20,10 @@ export class RecordingSessionManager {
   private initialized = false
   private endRequested = false
   private clock: () => number
-  constructor(store: VideoStore, factory: RecorderFactory, signal: (kind: 'start' | 'switch' | 'warning') => void, notify: (state: RecordingState) => void, clock = () => performance.now()) {
+  private identity?: RecordingIdentity
+  constructor(store: VideoStore, factory: RecorderFactory, signal: (kind: 'start' | 'switch' | 'warning') => void, notify: (state: RecordingState) => void, clock = () => performance.now(), identity?: RecordingIdentity) {
     this.store = store; this.factory = factory; this.signal = signal; this.notify = notify; this.clock = clock
+    this.identity = identity
   }
   private update(patch: Partial<RecordingState>) { this.state = { ...this.state, ...patch }; if (!this.disposed) this.notify(this.state) }
   private beep(kind: 'start' | 'switch' | 'warning') { try { this.signal(kind) } catch { /* Audio failure must not corrupt recording state. */ } }
@@ -34,6 +36,7 @@ export class RecordingSessionManager {
     } catch { this.update({ status: 'error', message: 'Không đọc được IndexedDB. Không bắt đầu quay để tránh ghi trùng hoặc mất dữ liệu.' }) }
   }
   configure(allowed: readonly string[]) { this.allowed = new Set(allowed) }
+  markCompleted(codes: readonly string[]) { codes.forEach((code) => this.completed.add(code)) }
   attachStream(stream: MediaStream | null) { this.stream = stream }
   private live() { return !!this.stream?.getVideoTracks().some((track) => track.readyState === 'live' && !track.muted) }
   private exclusive(action: () => Promise<void>) {
@@ -83,7 +86,8 @@ export class RecordingSessionManager {
     this.current = null
     if (!output.blob.size) throw new Error('Không nhận được dữ liệu video. Phiên chưa được lưu.')
     const video: SavedVideo = {
-      id: current.id, code: current.code, employeeCode: 'DEMO-NV01',
+      id: current.id, code: current.code, employeeCode: this.identity?.employeeCode ?? 'DEMO-NV01',
+      ...(this.identity ? { shopId: this.identity.shopId, userId: this.identity.userId, syncStatus: 'pending' as const } : {}),
       startedAt: output.startedAt, durationMs: Math.max(0, output.stopRequestedMono - output.startedMono),
       mimeType: output.mimeType, blob: output.blob,
       outcome: !output.complete ? 'incomplete' : interrupted || this.interrupted ? 'interrupted' : 'complete',
@@ -146,6 +150,13 @@ export class RecordingSessionManager {
     if (!this.pending && !this.current && !this.state.recovery.length && this.initialized) {
       this.interrupted = false
       this.update({ status: 'idle', code: null, startedAt: null, message: 'Đã xác nhận lỗi. Đưa một mã chưa xử lý vào vùng quét.' })
+    }
+  }
+  // Explicit operator action only; never called by the scanner.
+  allowRetake(code: string) {
+    if (!this.pending && !this.current && this.state.status === 'idle' && this.allowed.has(code)) {
+      this.completed.delete(code); this.warned.delete(code)
+      this.update({ message: `Đã cho phép quay lại ${code}. Quét nhãn để bắt đầu phiên mới; video cũ được giữ nguyên.` })
     }
   }
   async dispose() { this.disposed = true; await this.interrupt('Trang đã đóng; video có thể bị gián đoạn.') }

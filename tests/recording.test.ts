@@ -8,6 +8,8 @@ import { ScanPolicy, demoShipments } from '../src/features/scanner/scan-policy.t
 import type { RecorderFactory, RecordingState, SavedVideo, VideoStore } from '../src/features/recording/types.ts'
 import { createBarcodeDecoder } from '../src/features/scanner/zxing-reader.ts'
 import { barcodeFixture } from './fixtures/code128.mjs'
+import { SyncQueue } from '../src/features/sync/sync-queue.ts'
+import type { RecordingIdentity } from '../src/features/recording/types.ts'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -43,7 +45,7 @@ function memoryStore(): VideoStore {
   const records: SavedVideo[] = []
   return { list: async () => [...records], add: async (item) => { assert.ok(!records.some((old) => old.id === item.id)); records.push(item) } }
 }
-async function setup(store = memoryStore(), customize: (native: TestRecorder, index: number) => void = () => {}) {
+async function setup(store = memoryStore(), customize: (native: TestRecorder, index: number) => void = () => {}, identity?: RecordingIdentity) {
   const natives: TestRecorder[] = []
   const signals: string[] = []
   const states: RecordingState[] = []
@@ -59,7 +61,7 @@ async function setup(store = memoryStore(), customize: (native: TestRecorder, in
     natives.push(native)
     return new RecorderSession(native, unexpected, () => time += 10, 35, () => { track.readyState = 'ended'; native.state = 'inactive' })
   }
-  const manager = new RecordingSessionManager(store, factory, (kind) => signals.push(kind), (state) => states.push(state), () => time += 10)
+  const manager = new RecordingSessionManager(store, factory, (kind) => signals.push(kind), (state) => states.push(state), () => time += 10, identity)
   await manager.initialize()
   manager.configure(demoShipments); manager.attachStream(stream)
   return { manager, natives, signals, states, track, stream, store, latest: () => states.at(-1)! }
@@ -276,4 +278,39 @@ test('queued start event after native recorder already stopped cannot report suc
   native.dispatchEvent(new Event('stop'))
   await assert.rejects(starting)
   assert.equal((await session.stop()).complete, false)
+})
+
+test('MVP integration: a blocked upload of A does not delay recording B or switching to C', async () => {
+  const identity = { shopId: 'test-shop', userId: 'test-user', employeeCode: 'TEST-NV' }
+  const store = new LocalVideoStore(`test-${crypto.randomUUID()}`, identity)
+  const context = await setup(store, undefined, identity)
+  const gate = deferred<void>(), uploading = deferred<void>()
+  const cloudFiles = new Set<string>()
+  const queue = new SyncQueue(store, {
+    prepare: async () => {}, status: async () => {}, confirm: async (video) => cloudFiles.has(video.id),
+    upload: async (video) => { if (video.code === 'SPX001') { uploading.resolve(); await gate.promise }; cloudFiles.add(video.id) },
+  })
+  await context.manager.accept('SPX001'); await context.manager.accept('SPX002')
+  const pendingUpload = queue.run(); await uploading.promise
+  assert.equal(context.latest().code, 'SPX002'); assert.equal(context.latest().status, 'recording')
+  await context.manager.accept('SPX003')
+  assert.equal(context.latest().code, 'SPX003'); assert.equal(context.latest().status, 'recording')
+  assert.deepEqual(context.signals, ['start', 'switch', 'switch'])
+  await context.manager.finish()
+  assert.equal((await store.list()).length, 3)
+  gate.resolve(); await pendingUpload
+  assert.ok((await store.list()).every((v) => v.syncStatus === 'synced' && v.userId === identity.userId && v.employeeCode === identity.employeeCode && v.blob.size > 0))
+  await queue.stop(); await context.manager.dispose(); store.close()
+})
+
+test('cloud-completed code only records after explicit retake; previous original remains', async () => {
+  const context = await setup()
+  context.manager.markCompleted(['SPX001'])
+  await context.manager.accept('SPX001'); assert.equal(context.natives.length, 0)
+  context.manager.allowRetake('SPX001'); await context.manager.accept('SPX001'); await context.manager.finish()
+  await context.manager.accept('SPX001'); assert.equal(context.natives.length, 1)
+  context.manager.allowRetake('SPX001'); await context.manager.accept('SPX001'); await context.manager.finish()
+  const files = await context.store.list()
+  assert.equal(files.length, 2); assert.notEqual(files[0].id, files[1].id)
+  assert.equal(await files[0].blob.text(), 'final-0'); assert.equal(await files[1].blob.text(), 'final-1')
 })

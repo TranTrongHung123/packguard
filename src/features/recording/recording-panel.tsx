@@ -3,8 +3,8 @@ import { Button } from '../../components/ui/button'
 import type { RecordingState } from './types'
 
 const labels = { loading: 'Đang đọc dữ liệu', idle: 'Chờ mã hợp lệ', starting: 'Đang bắt đầu', recording: 'Đang quay', switching: 'Đang chuyển phiên', saving: 'Đang lưu', error: 'Lỗi ghi hình / lưu trữ' }
-export function RecordingPanel({ state, sound, formats, unlockAudio, finish, retrySave, acknowledgeError }: {
-  state: RecordingState; sound: string; formats: string[]; unlockAudio: () => void; finish: () => Promise<void>; retrySave: () => void; acknowledgeError: () => void
+export function RecordingPanel({ state, sound, formats, unlockAudio, finish, retrySave, acknowledgeError, employeeCode, interrupt }: {
+  state: RecordingState; sound: string; formats: string[]; unlockAudio: () => void; finish: () => Promise<void>; retrySave: () => void; acknowledgeError: () => void; employeeCode: string; interrupt: () => void
 }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -18,10 +18,11 @@ export function RecordingPanel({ state, sound, formats, unlockAudio, finish, ret
     {state.code && state.startedAt && <dl className="my-3 grid grid-cols-2 gap-2">
       <div><dt>Mã vận đơn</dt><dd>{state.code}</dd></div>
       <div><dt>Ngày, giờ ghi hình</dt><dd>{new Date(state.startedAt).toLocaleString('vi-VN')}</dd></div>
-      <div><dt>Mã nhân viên</dt><dd>DEMO-NV01 (demo)</dd></div>
+      <div><dt>Mã nhân viên</dt><dd>{employeeCode}</dd></div>
       <div><dt>Thời lượng</dt><dd>{Math.max(0, (now - state.startedAt) / 1000).toFixed(1)} giây</dd></div>
     </dl>}
     <Button className="mt-3 w-full" disabled={!['recording', 'switching', 'starting', 'saving'].includes(state.status)} onClick={() => { void finish() }}>KẾT THÚC & LƯU</Button>
+    <Button variant="outline" className="mt-3 w-full" disabled={state.status !== 'recording'} onClick={interrupt}>Dừng do sự cố · Giữ video</Button>
     {state.recovery.length > 0 && <Button className="mt-3 w-full" variant="outline" onClick={retrySave}>Thử lưu lại video khôi phục</Button>}
     {state.status === 'error' && !state.recovery.length && <Button className="mt-3 w-full" variant="outline" onClick={acknowledgeError}>Đã kiểm tra lỗi · Tiếp tục</Button>}
     <p className="mt-3 text-xs">{sound}</p>
