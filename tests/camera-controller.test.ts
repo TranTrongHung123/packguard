@@ -220,3 +220,21 @@ test('wrong-facing and ended tracks never become ready', async () => {
     context.controller.dispose()
   }
 })
+
+test('recording interruption callback runs before camera tracks are released', async () => {
+  const item = streamWith()
+  const video = new TestVideo()
+  let called = false
+  const controller = new CameraController(video as unknown as HTMLVideoElement, {
+    isSecureContext: true,
+    mediaDevices: { getUserMedia: async () => item.stream, getSupportedConstraints: () => ({ facingMode: true }) },
+  }, () => {}, undefined, () => {
+    called = true
+    assert.equal(item.track.stops, 0)
+    assert.equal(video.srcObject, item.stream)
+  })
+  await controller.start()
+  controller.interrupt()
+  assert.equal(called, true)
+  assert.equal(item.track.stops, 1)
+})

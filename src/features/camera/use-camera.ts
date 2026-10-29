@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CameraController, initialCameraState } from './camera-controller'
 
 export function useCamera() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const controllerRef = useRef<CameraController | null>(null)
   const [state, setState] = useState(initialCameraState)
+  const beforeReleaseRef = useRef<() => void>(() => {})
+  const setBeforeRelease = useCallback((callback: () => void) => { beforeReleaseRef.current = callback }, [])
 
   useEffect(() => {
     const video = videoRef.current
@@ -12,7 +14,7 @@ export function useCamera() {
     const controller = new CameraController(video, {
       isSecureContext: window.isSecureContext,
       mediaDevices: navigator.mediaDevices,
-    }, setState)
+    }, setState, undefined, () => beforeReleaseRef.current())
     controllerRef.current = controller
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') controller.interrupt()
@@ -29,7 +31,7 @@ export function useCamera() {
   }, [])
 
   return {
-    videoRef, ...state,
+    videoRef, ...state, setBeforeRelease,
     start: () => { void controllerRef.current?.start() },
     stop: () => controllerRef.current?.stop(),
   }

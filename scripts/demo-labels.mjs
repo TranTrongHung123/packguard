@@ -1,0 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { barcodeFixture } from '../tests/fixtures/code128.mjs'
+
+const labels = process.argv.length > 2 ? process.argv.slice(2) : ['SPX001', 'SPX002', 'SPX003', 'SKU001']
+if (labels.length !== 4 || labels.some((code) => !/^[A-Za-z0-9_-]{1,40}$/.test(code))) throw new Error('Cần 4 mã demo: A B C và mã sản phẩm không hợp lệ (chữ/số/gạch ngang, tối đa 40 ký tự).')
+await writeFile(new URL('../public/demo-barcodes.html', import.meta.url), `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PackGuard — Nhãn demo</title><style>body{font:16px system-ui;max-width:700px;margin:24px auto;padding:16px}article{border:1px solid #ccc;padding:20px;margin:20px 0;break-inside:avoid}svg{display:block;width:100%;max-width:500px}h2{margin:0}@media print{a{display:none}}</style><h1>Nhãn thử PackGuard · dữ liệu demo</h1><p>In trang hoặc mở trên thiết bị khác. Chỉ đưa một nhãn vào vùng quét. A → A → B → B → C. SKU001 là mã sản phẩm thử, không nằm trong danh sách hợp lệ.</p>${labels.map((code, index) => `<article><h2>${index < 3 ? String.fromCharCode(65 + index) : 'Không hợp lệ'} · ${code}</h2>${barcodeFixture(code).svg}</article>`).join('')}<a href="/">Về camera</a></html>`, 'utf8')

@@ -39,17 +39,20 @@ export class CameraController {
   private environment: CameraEnvironment
   private onState: (state: CameraState) => void
   private startupTimeoutMs: number
+  private beforeRelease: () => void
 
   constructor(
     video: HTMLVideoElement,
     environment: CameraEnvironment,
     onState: (state: CameraState) => void,
     startupTimeoutMs = 15000,
+    beforeRelease = () => {},
   ) {
     this.video = video
     this.environment = environment
     this.onState = onState
     this.startupTimeoutMs = startupTimeoutMs
+    this.beforeRelease = beforeRelease
   }
 
   private update(patch: Partial<CameraState>) {
@@ -63,6 +66,7 @@ export class CameraController {
   }
 
   private release() {
+    this.beforeRelease()
     this.generation++
     this.cleanupListeners.splice(0).forEach((cleanup) => cleanup())
     this.stream?.getTracks().forEach((track) => track.stop())
@@ -118,6 +122,11 @@ export class CameraController {
       }
       this.listen(track, 'ended', () => this.interrupt())
       this.listen(track, 'mute', () => this.interrupt())
+      // track.stop() by a dependent module does not dispatch an ended event.
+      const healthTimer = setInterval(() => {
+        if (track.readyState === 'ended') this.interrupt()
+      }, 1000)
+      this.cleanupListeners.push(() => clearInterval(healthTimer))
       this.listen(this.video, 'error', () => this.interrupt())
       this.listen(this.video, 'pause', () => {
         if (this.state.status === 'ready') this.interrupt()

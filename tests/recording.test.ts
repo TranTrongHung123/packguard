@@ -1,0 +1,279 @@
+import 'fake-indexeddb/auto'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { RecordingSessionManager } from '../src/features/recording/session-manager.ts'
+import { RecorderSession, supportedMimeTypes, type RecorderApi } from '../src/features/recording/media-recorder.ts'
+import { LocalVideoStore } from '../src/features/recording/video-store.ts'
+import { ScanPolicy, demoShipments } from '../src/features/scanner/scan-policy.ts'
+import type { RecorderFactory, RecordingState, SavedVideo, VideoStore } from '../src/features/recording/types.ts'
+import { createBarcodeDecoder } from '../src/features/scanner/zxing-reader.ts'
+import { barcodeFixture } from './fixtures/code128.mjs'
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+const flush = async () => { for (let index = 0; index < 12; index++) await Promise.resolve() }
+class TestRecorder extends EventTarget implements RecorderApi {
+  state: globalThis.RecordingState = 'inactive'
+  mimeType = 'video/mp4'
+  autoStart = true
+  autoStop = true
+  failStart = false
+  stops = 0
+  serial = 0
+  start() {
+    if (this.failStart) throw new Error('start failed')
+    this.state = 'recording'
+    if (this.autoStart) queueMicrotask(() => this.dispatchEvent(new Event('start')))
+  }
+  data(text: string) {
+    const event = new Event('dataavailable')
+    Object.defineProperty(event, 'data', { value: new Blob([text], { type: this.mimeType }) })
+    this.dispatchEvent(event)
+  }
+  stop() {
+    this.stops++; this.state = 'inactive'
+    if (this.autoStop) queueMicrotask(() => { this.data(`final-${this.serial}`); this.dispatchEvent(new Event('stop')) })
+  }
+}
+function memoryStore(): VideoStore {
+  const records: SavedVideo[] = []
+  return { list: async () => [...records], add: async (item) => { assert.ok(!records.some((old) => old.id === item.id)); records.push(item) } }
+}
+async function setup(store = memoryStore(), customize: (native: TestRecorder, index: number) => void = () => {}) {
+  const natives: TestRecorder[] = []
+  const signals: string[] = []
+  const states: RecordingState[] = []
+  let time = 0
+  const track = { readyState: 'live', muted: false }
+  const stream = { getVideoTracks: () => [track] } as unknown as MediaStream
+  const factory: RecorderFactory = (received, unexpected) => {
+    assert.equal(received, stream, 'same camera stream, not a canvas/cropped stream')
+    assert.ok(natives.every((native) => native.state === 'inactive'), 'never two running recorders')
+    const native = new TestRecorder()
+    native.serial = natives.length
+    customize(native, natives.length)
+    natives.push(native)
+    return new RecorderSession(native, unexpected, () => time += 10, 35, () => { track.readyState = 'ended'; native.state = 'inactive' })
+  }
+  const manager = new RecordingSessionManager(store, factory, (kind) => signals.push(kind), (state) => states.push(state), () => time += 10)
+  await manager.initialize()
+  manager.configure(demoShipments); manager.attachStream(stream)
+  return { manager, natives, signals, states, track, stream, store, latest: () => states.at(-1)! }
+}
+
+test('integration: scan A → A → B → B → C, Dexie on fake-indexeddb, final chunks and reload', async () => {
+  const name = `packguard-test-${crypto.randomUUID()}`
+  const store = new LocalVideoStore(name)
+  const context = await setup(store)
+  const policy = new ScanPolicy(demoShipments)
+  let now = 0
+  for (const code of ['SPX001', 'SPX001', 'SPX002', 'SPX002', 'SPX003']) {
+    // Separate appearances exercise manager deduplication as well as scanner suppression.
+    policy.observe(null, now += 160)
+    const fixture = barcodeFixture(code)
+    const canvas = { ...fixture, getContext: () => ({ getImageData: () => fixture }) } as unknown as HTMLCanvasElement
+    const decoder = createBarcodeDecoder()
+    for (let read = 0; read < 3; read++) {
+      const result = policy.observe(decoder.decodeFromCanvas(canvas).getText(), now += 160)
+      if (result.status === 'accepted') await context.manager.accept(result.code!)
+    }
+  }
+  assert.deepEqual(context.signals, ['start', 'switch', 'switch'])
+  assert.equal(context.natives.length, 3)
+  await context.manager.finish()
+  const records = await store.list()
+  assert.equal(records.length, 3)
+  assert.equal(new Set(records.map((video) => video.id)).size, 3)
+  for (let index = 0; index < 3; index++) {
+    const video = records.find((item) => item.code === demoShipments[index])!
+    assert.equal(await video.blob.text(), `final-${index}`)
+    assert.equal(video.outcome, 'complete'); assert.equal(video.mimeType, 'video/mp4')
+  }
+  assert.equal(context.latest().gaps.length, 2)
+  assert.ok(context.latest().gaps.every((gap) => gap.stopToStartMs >= gap.stopEventToStartMs && gap.saveMs >= 0))
+  const restored = await setup(store)
+  await restored.manager.accept('SPX001')
+  assert.equal(restored.natives.length, 0)
+  assert.deepEqual(restored.signals, ['warning'])
+  await context.manager.dispose(); await restored.manager.dispose(); store.close()
+})
+
+test('invalid codes and completed codes never start a recording; same current code is completely silent', async () => {
+  const context = await setup()
+  await context.manager.accept('SKU001')
+  assert.equal(context.natives.length, 0)
+  await context.manager.accept('SPX001')
+  for (let index = 0; index < 5; index++) await context.manager.accept('SPX001')
+  assert.deepEqual(context.signals, ['start']); assert.equal(context.natives[0].stops, 0)
+  await context.manager.accept('SPX002')
+  await context.manager.accept('SPX001'); await context.manager.accept('SPX001')
+  assert.equal(context.natives.length, 2); assert.deepEqual(context.signals, ['start', 'switch', 'warning'])
+  await context.manager.finish()
+})
+
+test('rapid B/C scans during stop are dropped, not queued; only one next recorder', async () => {
+  const context = await setup(memoryStore(), (native, index) => { if (index === 0) native.autoStop = false })
+  await context.manager.accept('SPX001')
+  const switching = context.manager.accept('SPX002')
+  await flush()
+  await Promise.all([context.manager.accept('SPX003'), context.manager.accept('SPX002')])
+  assert.equal(context.natives.length, 1)
+  context.natives[0].data('last-A'); context.natives[0].dispatchEvent(new Event('stop'))
+  await switching
+  assert.equal(context.latest().code, 'SPX002'); assert.equal(context.natives.length, 2)
+  await context.manager.finish()
+})
+
+test('save transaction must commit before B begins', async () => {
+  const commit = deferred<void>()
+  const store = memoryStore()
+  const add = store.add
+  store.add = async (video) => { await commit.promise; await add(video) }
+  const context = await setup(store)
+  await context.manager.accept('SPX001')
+  const switching = context.manager.accept('SPX002')
+  await flush()
+  assert.equal(context.latest().status, 'saving'); assert.equal(context.natives.length, 1)
+  assert.deepEqual(context.signals, ['start'])
+  commit.resolve(); await switching
+  assert.equal(context.natives.length, 2); assert.deepEqual(context.signals, ['start', 'switch'])
+  await context.manager.finish()
+})
+
+test('quota failure preserves download/retry blob, blocks B and never reports successful switch', async () => {
+  const store = memoryStore()
+  const add = store.add
+  store.add = async () => { throw new DOMException('quota', 'QuotaExceededError') }
+  const context = await setup(store)
+  await context.manager.accept('SPX001'); await context.manager.accept('SPX002')
+  assert.equal(context.latest().status, 'error'); assert.equal(context.natives.length, 1)
+  assert.equal(context.latest().videos.length, 0); assert.equal(context.latest().recovery.length, 1)
+  assert.equal(await context.latest().recovery[0].blob.text(), 'final-0')
+  assert.deepEqual(context.signals, ['start', 'warning'])
+  context.manager.acknowledgeError(); await context.manager.accept('SPX003')
+  assert.equal(context.natives.length, 1)
+  store.add = add; await context.manager.retrySave()
+  assert.equal(context.latest().recovery.length, 0); assert.equal((await store.list()).length, 1)
+  context.manager.acknowledgeError(); await context.manager.accept('SPX003')
+  assert.equal(context.latest().status, 'recording'); await context.manager.finish()
+})
+
+test('B start failure retains A and warns without two beeps', async () => {
+  const context = await setup(memoryStore(), (native, index) => { if (index === 1) native.failStart = true })
+  await context.manager.accept('SPX001'); await context.manager.accept('SPX002')
+  assert.equal(context.latest().status, 'error')
+  assert.equal(context.latest().videos.length, 1)
+  assert.equal(context.latest().videos[0].code, 'SPX001')
+  assert.deepEqual(context.signals, ['start', 'warning'])
+})
+
+test('no success signal or recording state before actual start event', async () => {
+  const context = await setup(memoryStore(), (native) => { native.autoStart = false })
+  const starting = context.manager.accept('SPX001')
+  await flush()
+  assert.equal(context.latest().status, 'starting'); assert.deepEqual(context.signals, [])
+  context.natives[0].dispatchEvent(new Event('start')); await starting
+  assert.equal(context.latest().status, 'recording'); assert.deepEqual(context.signals, ['start'])
+  await context.manager.finish()
+})
+
+test('camera interruption during switch prevents B and preserves A', async () => {
+  const context = await setup(memoryStore(), (native) => { native.autoStop = false })
+  await context.manager.accept('SPX001')
+  const switching = context.manager.accept('SPX002')
+  await flush()
+  const interrupting = context.manager.interrupt()
+  context.track.readyState = 'ended'
+  context.natives[0].data('recover-A'); context.natives[0].dispatchEvent(new Event('stop'))
+  await Promise.all([switching, interrupting])
+  assert.equal(context.latest().status, 'error'); assert.equal(context.natives.length, 1)
+  assert.equal(context.latest().videos[0].outcome, 'interrupted')
+  assert.deepEqual(context.signals, ['start', 'warning'])
+})
+
+test('final button during a transition stops after A without starting B', async () => {
+  const context = await setup(memoryStore(), (native) => { native.autoStop = false })
+  await context.manager.accept('SPX001')
+  const switching = context.manager.accept('SPX002')
+  await flush()
+  const finishing = context.manager.finish()
+  context.natives[0].data('last'); context.natives[0].dispatchEvent(new Event('stop'))
+  await Promise.all([switching, finishing])
+  assert.equal(context.natives.length, 1); assert.equal(context.latest().status, 'idle')
+  assert.deepEqual(context.signals, ['start'])
+})
+
+test('unexpected recorder error finalizes recoverable data and latches error', async () => {
+  const context = await setup()
+  await context.manager.accept('SPX001')
+  context.natives[0].data('part-')
+  context.natives[0].dispatchEvent(new Event('error'))
+  await context.manager.interrupt()
+  assert.equal(context.latest().status, 'error')
+  assert.equal(await context.latest().videos[0].blob.text(), 'part-final-0')
+  assert.equal(context.latest().videos[0].outcome, 'incomplete')
+  assert.deepEqual(context.signals, ['start', 'warning'])
+})
+
+test('missing stop event times out as incomplete, releases source and cannot start another recorder', async () => {
+  const context = await setup(memoryStore(), (native) => { native.autoStop = false })
+  await context.manager.accept('SPX001'); context.natives[0].data('partial')
+  await context.manager.accept('SPX002')
+  assert.equal(context.latest().status, 'error'); assert.equal(context.track.readyState, 'ended')
+  assert.equal(context.latest().videos[0].outcome, 'incomplete')
+  context.manager.acknowledgeError(); await context.manager.accept('SPX003')
+  assert.equal(context.natives.length, 1)
+})
+
+test('empty video is not marked saved; storage read failure blocks recording', async () => {
+  const context = await setup(memoryStore(), (native) => { native.autoStop = false })
+  await context.manager.accept('SPX001')
+  const finish = context.manager.finish(); await flush()
+  context.natives[0].dispatchEvent(new Event('stop')); await finish
+  assert.equal(context.latest().status, 'error'); assert.equal(context.latest().videos.length, 0)
+  const failed = await setup({ list: async () => { throw new Error('db') }, add: async () => {} })
+  await failed.manager.accept('SPX001'); assert.equal(failed.natives.length, 0); assert.equal(failed.latest().status, 'error')
+})
+
+test('IndexedDB add never overwrites an existing session', async () => {
+  const store = new LocalVideoStore(`packguard-duplicate-${crypto.randomUUID()}`)
+  const context = await setup(store)
+  await context.manager.accept('SPX001'); await context.manager.finish()
+  const original = (await store.list())[0]
+  await assert.rejects(store.add({ ...original, blob: new Blob(['replacement']) }))
+  assert.equal(await (await store.list())[0].blob.text(), 'final-0')
+  store.close()
+})
+
+test('MIME feature detection prefers supported MP4, falls back to WebM and rejects no support', () => {
+  assert.deepEqual(supportedMimeTypes(undefined), [])
+  assert.deepEqual(supportedMimeTypes({ isTypeSupported: (type) => type === 'video/mp4' }), ['video/mp4'])
+  assert.deepEqual(supportedMimeTypes({ isTypeSupported: (type) => type === 'video/webm' }), ['video/webm'])
+  assert.deepEqual(supportedMimeTypes({ isTypeSupported: () => false }), [])
+})
+
+test('adapter retains all chunks including final event, stop is idempotent', async () => {
+  const native = new TestRecorder(); native.autoStop = false
+  const session = new RecorderSession(native, () => {})
+  await session.start(); native.data('one-'); native.data('two-')
+  const stopping = session.stop()
+  assert.equal(session.stop(), stopping); assert.equal(native.stops, 1)
+  native.data('last'); native.dispatchEvent(new Event('stop'))
+  const output = await stopping
+  assert.equal(await output.blob.text(), 'one-two-last'); assert.equal(output.complete, true)
+})
+
+test('queued start event after native recorder already stopped cannot report success', async () => {
+  const native = new TestRecorder(); native.autoStart = false
+  const session = new RecorderSession(native, () => {}, undefined, 20)
+  const starting = session.start()
+  native.state = 'inactive'
+  native.dispatchEvent(new Event('start'))
+  native.dispatchEvent(new Event('stop'))
+  await assert.rejects(starting)
+  assert.equal((await session.stop()).complete, false)
+})
