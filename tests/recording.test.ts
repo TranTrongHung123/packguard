@@ -147,7 +147,7 @@ test('camera scan loop resumes after each transition: barcode A/B → small anti
       fixture = code === codes[2] ? narrowBarcodeFixture(code) : codes.indexOf(code) < 2 ? barcodeFixture(code) : qrFixture(code)
       video.videoWidth = fixture.width; video.videoHeight = fixture.height
       for (let tick = 0; tick < 6; tick++) {
-        now += 160; video.currentTime += .16
+        now += 50; video.currentTime += .05
         assert.ok(next, 'scanner must keep scheduling after a transition')
         const run = next; next = undefined; run()
         await transition

@@ -10,8 +10,8 @@ import { ScannerLoop, type ScanScheduler } from '../src/features/scanner/scanner
 test('stable reads, duplicate suppression, invalid product, misses and stale evidence', () => {
   const policy = new ScanPolicy(demoShipments)
   assert.equal(policy.observe('SPX001', 0).status, 'candidate')
-  assert.equal(policy.observe('SPX001', 160).status, 'candidate')
-  assert.equal(policy.observe('SPX001', 320).status, 'accepted')
+  assert.equal(policy.observe('SPX001', 50).status, 'accepted')
+  assert.equal(policy.observe('SPX001', 100).status, 'duplicate')
   assert.equal(policy.observe('SPX001', 480).status, 'duplicate')
   assert.equal(policy.observe('SKU001', 640).status, 'invalid')
   assert.equal(policy.observe('spx001', 800).status, 'invalid')
@@ -22,6 +22,19 @@ test('stable reads, duplicate suppression, invalid product, misses and stale evi
   assert.equal(policy.observe('SPX002', 2440).count, 1)
   assert.equal(policy.observe('SPX003', 2600).count, 1)
   assert.equal(policy.observe('SPX003', 2600).count, 1)
+})
+
+test('fast confirmation still rejects a single read, repeated timestamp, alternating codes and misses', () => {
+  const policy = new ScanPolicy(demoShipments)
+  assert.equal(policy.observe('SPX001', 0).status, 'candidate')
+  assert.equal(policy.observe('SPX001', 0).count, 1)
+  assert.equal(policy.observe('SPX002', 50).status, 'candidate')
+  assert.equal(policy.observe('SPX001', 100).status, 'candidate')
+  assert.equal(policy.observe(null, 150).status, 'searching')
+  assert.equal(policy.observe('SPX001', 200).status, 'candidate')
+  assert.equal(policy.observe('SKU001', 250).status, 'invalid')
+  assert.equal(policy.observe('SPX001', 300).status, 'candidate')
+  assert.equal(policy.observe('SPX001', 350).status, 'accepted')
 })
 
 test('ROI pixels round inward and clip to camera image, independent of CSS size', () => {
@@ -47,11 +60,11 @@ test('crop → actual ZXing Browser decode → stable whitelist decision; outsid
   const policy = new ScanPolicy(demoShipments)
   assert.equal(drawScanRegion(video, canvas, { x: 0, y: 0, width: .5, height: 1 }), true)
   assert.throws(() => reader.decodeFromCanvas(canvas))
-  const decisions = [0, 160, 320].map((time) => {
+  const decisions = [0, 50, 100].map((time) => {
     drawScanRegion(video, canvas, { x: .5, y: 0, width: .5, height: 1 })
     return policy.observe(reader.decodeFromCanvas(canvas).getText(), time).status
   })
-  assert.deepEqual(decisions, ['candidate', 'candidate', 'accepted'])
+  assert.deepEqual(decisions, ['candidate', 'accepted', 'duplicate'])
 })
 
 test('all printed barcode fixtures decode to their exact values', () => {
@@ -69,8 +82,10 @@ test('small antialiased Code 128 labels decode without modifying source pixels',
   for (const dimmed of [false, true]) {
     const data = dimmed ? fixture.data.map((value, index) => index % 4 === 3 ? 255 : Math.round(40 + value * .65)) : fixture.data
     const before = new Uint8ClampedArray(data)
-    const canvas = { ...fixture, getContext: () => ({ getImageData: () => ({ data }) }) } as unknown as HTMLCanvasElement
+    let pixelReads = 0
+    const canvas = { ...fixture, getContext: () => ({ getImageData: () => { pixelReads++; return { data } } }) } as unknown as HTMLCanvasElement
     assert.equal(reader.decodeFromCanvas(canvas).getText(), 'TEST26103001')
+    assert.equal(pixelReads, 1, 'normal and contrast attempts share the same captured pixels')
     assert.deepEqual(data, before)
   }
   assert.deepEqual(fixture.data, original)
@@ -90,9 +105,8 @@ test('one decoder reads barcode A/B then QR C, and QR still requires the exact w
     const canvas = { ...fixture, getContext: () => ({ getImageData: () => fixture }) } as unknown as HTMLCanvasElement
     const decoded = reader.decodeFromCanvas(canvas).getText()
     assert.equal(decoded, code)
-    policy.observe(decoded, now += 160)
-    policy.observe(decoded, now += 160)
-    assert.equal(policy.observe(decoded, now += 160).status, demoShipments.includes(code) ? 'accepted' : 'invalid')
+    policy.observe(decoded, now += 50)
+    assert.equal(policy.observe(decoded, now += 50).status, demoShipments.includes(code) ? 'accepted' : 'invalid')
   }
 })
 
@@ -102,13 +116,62 @@ test('reader rejects stale camera frames and invalidates evidence when ROI chang
   const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, getImageData: () => fixture }) } as unknown as HTMLCanvasElement
   let region = { x: 0, y: 0, width: 1, height: 1 }
   const read = createRegionReader(video, () => region, canvas)
-  assert.equal(read(), null) // geometry initialization
-  assert.equal(read(), 'SPX001')
-  assert.equal(read(), null) // same video frame cannot supply fresh evidence
+  assert.equal(read(), 'SPX001') // no discarded frame at initialization
+  assert.equal(read(), undefined) // same video frame cannot supply fresh evidence
   video.currentTime = 2
   assert.equal(read(), 'SPX001')
   region = { ...region, x: .1, width: .9 }
   assert.equal(read(), null)
+  assert.equal(read(), undefined)
+  video.currentTime = 3
+  assert.equal(read(), 'SPX001')
+})
+
+test('50ms polling confirms two fresh frames and skips old frames without losing or extending evidence', () => {
+  const fixture = barcodeFixture('SPX001')
+  const video = { paused: false, readyState: 2, videoWidth: fixture.width, videoHeight: fixture.height, currentTime: 1 } as HTMLVideoElement
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, getImageData: () => fixture }) } as unknown as HTMLCanvasElement
+  let next: (() => void) | undefined
+  let now = 0
+  const results: string[] = []
+  const clock: ScanScheduler = { now: () => now, schedule: (fn) => { assert.equal(next, undefined); next = fn; return 1 }, cancel: () => { next = undefined } }
+  const loop = new ScannerLoop(createRegionReader(video, () => ({ x: 0, y: 0, width: 1, height: 1 }), canvas), demoShipments, (result) => results.push(result.status), (error) => { throw error }, clock)
+  const tick = () => { now += 50; const fn = next!; next = undefined; fn() }
+  loop.start()
+  tick()
+  assert.deepEqual(results, ['candidate'])
+  video.currentTime += .05; tick()
+  assert.equal(now, 100)
+  assert.deepEqual(results, ['candidate', 'accepted'])
+  loop.stop(); loop.start()
+  video.currentTime += .05; tick()
+  tick() // Camera has not supplied a new frame; must neither accept nor clear the candidate.
+  assert.equal(results.at(-1), 'candidate')
+  video.currentTime += .1; tick()
+  assert.equal(results.at(-1), 'accepted')
+  loop.stop(); loop.start()
+  video.currentTime += .05; tick()
+  for (let index = 0; index < 20; index++) tick() // Frozen camera cannot keep old evidence fresh.
+  video.currentTime += 1; tick()
+  assert.equal(results.at(-1), 'candidate')
+  loop.stop()
+  assert.equal(next, undefined)
+})
+
+test('default scheduler waits 50ms between attempts and cancels on stop', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let reads = 0
+  const loop = new ScannerLoop(() => { reads++; return null }, demoShipments, () => {}, (error) => { throw error })
+  loop.start()
+  t.mock.timers.tick(49)
+  assert.equal(reads, 0)
+  t.mock.timers.tick(1)
+  assert.equal(reads, 1)
+  t.mock.timers.tick(50)
+  assert.equal(reads, 2)
+  loop.stop()
+  t.mock.timers.tick(1000)
+  assert.equal(reads, 2)
 })
 
 test('continuous loop has one scheduled decode; stop cancels and decoder error is reported', () => {

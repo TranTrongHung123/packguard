@@ -15,8 +15,11 @@ export function drawScanRegion(video: HTMLVideoElement, canvas: HTMLCanvasElemen
   const crop = pixelCrop(region, video.videoWidth, video.videoHeight)
   if (!crop) return false
   const scale = Math.min(1, 1280 / Math.max(crop.width, crop.height))
-  canvas.width = Math.max(1, Math.round(crop.width * scale))
-  canvas.height = Math.max(1, Math.round(crop.height * scale))
+  const width = Math.max(1, Math.round(crop.width * scale))
+  const height = Math.max(1, Math.round(crop.height * scale))
+  // Assigning either dimension clears the canvas and resets its context, even if unchanged.
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Không thể đọc vùng quét trên thiết bị này.')
   context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)

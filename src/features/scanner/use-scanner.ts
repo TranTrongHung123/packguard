@@ -20,7 +20,7 @@ export function useScanner(videoRef: RefObject<HTMLVideoElement | null>, enabled
       if (cancelled) return
       loop = new ScannerLoop(createRegionReader(video, () => regionRef.current), allowed, (scan) => {
         setError('')
-        setResult(scan)
+        setResult((previous) => previous.status === scan.status && previous.code === scan.code && previous.count === scan.count ? previous : scan)
         if (scan.status === 'accepted' && scan.code) callbackRef.current?.(scan.code)
       }, fail)
       loop.start()

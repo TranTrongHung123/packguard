@@ -30,3 +30,12 @@ Tham chiếu nghiệp vụ và kiến trúc: [yêu cầu MVP](mvp-business-requi
 - Bản sửa giữ lần đọc bình thường trước; nếu thất bại, thử thêm đúng một lần với ngưỡng giữa mức sáng tối nhất và sáng nhất của vùng quét. Vẫn kiểm tra checksum bằng ZXing và whitelist bằng ScanPolicy; không thay đổi pixel nguồn hay stream ghi video.
 - Kiểm thử hồi quy dùng mã giả `TEST26103001`, thu nhỏ ảnh bằng trung bình diện tích để tạo biên xám; thất bại trước bản sửa và đạt sau bản sửa, kể cả ảnh giảm độ sáng. Ảnh đính kèm của người dùng không được đưa vào repository.
 - Kiểm thử vòng quét được mở rộng thành mã vạch A/B → mã vạch nhỏ C → QR D, bao gồm quét lại mã hiện tại và mã đã hoàn thành, lưu đủ bốn file riêng. `npm test`: 60/60 đạt; lint và build đạt. Chưa deploy, chưa xác nhận quét ảnh này qua camera iPhone thật.
+
+## Tăng tốc nhận mã theo yêu cầu người dùng
+
+- Giảm thời gian chờ giữa các lượt đọc từ 160 ms xuống 50 ms; chỉ lên lịch lượt tiếp theo sau khi lượt hiện tại hoàn tất, không giải mã chồng nhau.
+- Xác nhận khi cùng một mã hợp lệ được đọc trên hai khung hình mới liên tiếp, bỏ mức chờ tối thiểu 300 ms. Vẫn đặt lại bằng chứng khi mất mã, đổi mã, đổi vùng quét/độ phân giải hoặc khoảng cách giữa hai lần đọc quá 800 ms. Không nhận từ một lần đọc đơn lẻ.
+- Lượt đọc đầu tiên xử lý ngay khung hình sẵn có thay vì bỏ qua để khởi tạo hình học. Lượt thăm dò chưa có khung hình mới không được cộng lần xác nhận, cũng không xóa hay kéo dài bằng chứng trước đó.
+- Mỗi lượt chỉ lấy pixel/grayscale một lần để dùng chung cho mã vạch, thử tăng tương phản và QR; giữ kích thước canvas khi không thay đổi. Tránh cập nhật React nếu nội dung trạng thái quét không đổi.
+- Kiểm thử với đồng hồ giả xác nhận mã ở mốc 100 ms từ lúc bật vòng quét khi hai khung hình đầu đều đọc được. Đây là kiểm tra thời gian chờ do phần mềm đặt ra, **không phải số đo trên iPhone**; thực tế còn thời gian lấy nét, giải mã, lưu file cũ và khởi động recorder mới.
+- Nghiệm thu thiết bị: đưa từng nhãn mới rõ nét vào vùng quét, đo thời gian nhận mã riêng với thời gian bíp/bắt đầu quay; thử nhãn di chuyển, quét A/B xen kẽ, quét mã hiện tại, nhãn nhỏ, thiếu sáng và quay liên tục vài phút để kiểm tra độ trễ/nhiệt máy. Không cam kết tức thời hoặc bỏ qua bước lưu an toàn để phát bíp sớm.
