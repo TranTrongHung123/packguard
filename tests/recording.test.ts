@@ -6,8 +6,10 @@ import { RecorderSession, supportedMimeTypes, type RecorderApi } from '../src/fe
 import { LocalVideoStore } from '../src/features/recording/video-store.ts'
 import { ScanPolicy, demoShipments } from '../src/features/scanner/scan-policy.ts'
 import type { RecorderFactory, RecordingState, SavedVideo, VideoStore } from '../src/features/recording/types.ts'
-import { createBarcodeDecoder } from '../src/features/scanner/zxing-reader.ts'
-import { barcodeFixture } from './fixtures/code128.mjs'
+import { createBarcodeDecoder, createRegionReader } from '../src/features/scanner/zxing-reader.ts'
+import { barcodeFixture, narrowBarcodeFixture } from './fixtures/code128.mjs'
+import { qrFixture } from './fixtures/qr.mjs'
+import { ScannerLoop, type ScanScheduler } from '../src/features/scanner/scanner-loop.ts'
 import { SyncQueue } from '../src/features/sync/sync-queue.ts'
 import type { RecordingIdentity } from '../src/features/recording/types.ts'
 
@@ -115,6 +117,54 @@ test('invalid codes and completed codes never start a recording; same current co
   await context.manager.accept('SPX001'); await context.manager.accept('SPX001')
   assert.equal(context.natives.length, 2); assert.deepEqual(context.signals, ['start', 'switch', 'warning'])
   await context.manager.finish()
+})
+
+test('camera scan loop resumes after each transition: barcode A/B → small antialiased C → QR D', async () => {
+  const context = await setup()
+  const codes = [demoShipments[0], demoShipments[1], 'TEST26103001', 'SPX004']
+  context.manager.configure(codes)
+  let fixture = barcodeFixture(codes[0])
+  const video = { paused: false, readyState: 2, videoWidth: fixture.width, videoHeight: fixture.height, currentTime: 0 } as HTMLVideoElement
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, getImageData: () => fixture }) } as unknown as HTMLCanvasElement
+  let next: (() => void) | undefined
+  let now = 0
+  const clock: ScanScheduler = {
+    now: () => now,
+    schedule: (fn) => { assert.equal(next, undefined); next = fn; return 1 },
+    cancel: () => { next = undefined },
+  }
+  let transition: Promise<void> | undefined
+  const loop = new ScannerLoop(createRegionReader(video, () => ({ x: 0, y: 0, width: 1, height: 1 }), canvas), codes, (result) => {
+    if (result.status === 'accepted' && result.code) {
+      loop.stop()
+      transition = context.manager.accept(result.code).then(() => loop.start())
+    }
+  }, (error) => { throw error }, clock)
+  loop.start()
+  try {
+    // Repeated current/completed labels must not create extra files or interrupt C/D.
+    for (const code of [codes[0], codes[0], codes[1], codes[1], codes[2], codes[3], codes[0]]) {
+      fixture = code === codes[2] ? narrowBarcodeFixture(code) : codes.indexOf(code) < 2 ? barcodeFixture(code) : qrFixture(code)
+      video.videoWidth = fixture.width; video.videoHeight = fixture.height
+      for (let tick = 0; tick < 6; tick++) {
+        now += 160; video.currentTime += .16
+        assert.ok(next, 'scanner must keep scheduling after a transition')
+        const run = next; next = undefined; run()
+        await transition
+      }
+    }
+    assert.equal(context.latest().code, 'SPX004')
+    assert.deepEqual(context.signals, ['start', 'switch', 'switch', 'switch', 'warning'])
+    assert.equal(context.natives.length, 4)
+    await context.manager.finish()
+    const records = await context.store.list()
+    assert.deepEqual(records.map((item) => item.code), codes)
+    assert.equal(new Set(records.map((item) => item.id)).size, 4)
+    for (const [index, item] of records.entries()) {
+      assert.equal(item.outcome, 'complete')
+      assert.equal(await item.blob.text(), `final-${index}`)
+    }
+  } finally { loop.stop(); await context.manager.dispose() }
 })
 
 test('rapid B/C scans during stop are dropped, not queued; only one next recorder', async () => {

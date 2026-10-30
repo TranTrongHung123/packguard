@@ -20,3 +20,22 @@ export function barcodeFixture(text) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${text}"><rect width="100%" height="100%" fill="white"/><g fill="black">${bars}</g></svg>`
   return { width, height, data, svg }
 }
+
+// Area downsampling introduces gray edges like a small label displayed on a screen.
+export function narrowBarcodeFixture(text, width = 260) {
+  const source = barcodeFixture(text)
+  const height = source.height
+  const data = new Uint8ClampedArray(width * height * 4)
+  const ratio = source.width / width
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const from = x * ratio, to = (x + 1) * ratio
+    let sum = 0
+    for (let sx = Math.floor(from); sx < Math.min(source.width, Math.ceil(to)); sx++) {
+      const coverage = Math.max(0, Math.min(to, sx + 1) - Math.max(from, sx))
+      sum += source.data[(y * source.width + sx) * 4] * coverage
+    }
+    const value = Math.round(sum / ratio)
+    data.set([value, value, value, 255], (y * width + x) * 4)
+  }
+  return { width, height, data }
+}

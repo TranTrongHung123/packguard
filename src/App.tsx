@@ -34,11 +34,10 @@ export default function CameraPage({ allowed, completed, identity, onBusy }: { a
 
   return (
     <div className="app-shell">
-      <main className="py-7 sm:py-10">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">Khu vực nhân viên</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">Camera đóng hàng</h1>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">Đặt điện thoại cố định để camera sau nhìn rõ toàn bộ bàn đóng gói, rồi căn vùng quét vào vị trí đặt nhãn.</p>
-        <div className="camera-layout mt-7">
+      <main className="py-5 sm:py-7">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Ghi hình đóng hàng</h1>
+        <p className="mt-1.5 max-w-xl text-sm leading-5 text-slate-600">Cố định điện thoại hướng xuống bàn đóng gói và căn khung xanh vào vị trí đặt nhãn vận chuyển.</p>
+        <div className="camera-layout mt-5">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Camera trực tiếp">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><CameraIcon />Khung hình camera</h2>

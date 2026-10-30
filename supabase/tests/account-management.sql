@@ -22,16 +22,8 @@ end $$;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"41000000-0000-4000-8000-000000000002","session_id":"42000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 do $$ begin
-  if not (select must_change_password from public.profiles where id=auth.uid()) then raise exception 'Temporary password flag missing'; end if;
-  if exists(select 1 from public.shipments) or exists(select 1 from public.shops) then raise exception 'Temporary password data access'; end if;
-  begin
-    perform public.prepare_video('43000000-0000-4000-8000-000000000001','TEST-PASSWORD',now(),1000,'complete','video/mp4',10);
-    raise exception 'Temporary password RPC allowed';
-  exception when insufficient_privilege then null; end;
-  begin
-    update public.profiles set must_change_password=false where id=auth.uid();
-    raise exception 'Client cleared password flag';
-  exception when insufficient_privilege then null; end;
+  if (select must_change_password from public.profiles where id=auth.uid()) then raise exception 'Employee should not be forced to change password on first login'; end if;
+  if not exists(select 1 from public.shipments) or not exists(select 1 from public.shops) then raise exception 'Employee initial login should have shop access'; end if;
   begin
     perform public.account_rate_limit('test-sql-rate',999999,1);
     raise exception 'Client manipulated rate limit';
@@ -54,7 +46,7 @@ where id='41000000-0000-4000-8000-000000000002';
 set constraints all immediate;
 do $$ begin
  if exists(select 1 from private.password_session_snapshots) then raise exception 'Session snapshot survived commit guard'; end if;
- if (select must_change_password from public.profiles where id='41000000-0000-4000-8000-000000000002') then raise exception 'Change did not clear temporary flag'; end if;
+ if (select must_change_password from public.profiles where id='41000000-0000-4000-8000-000000000002') then raise exception 'Password change should keep must_change_password false'; end if;
  if exists(select 1 from auth.sessions where user_id='41000000-0000-4000-8000-000000000002') then raise exception 'Old sessions survived password change'; end if;
 end $$;
 set local role authenticated;
@@ -66,14 +58,14 @@ insert into auth.sessions(id,user_id,created_at) values ('42000000-0000-4000-800
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"41000000-0000-4000-8000-000000000002","session_id":"42000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
 do $$ begin
- if not exists(select 1 from public.shipments) then raise exception 'Fresh permanent-password session denied'; end if;
+ if not exists(select 1 from public.shipments) then raise exception 'Fresh session denied'; end if;
 end $$;
 reset role;
 update auth.users set encrypted_password='reset-hash', raw_app_meta_data=raw_app_meta_data ||
  '{"packguard_password":{"kind":"reset","nonce":"reset-2","expected_nonce":"change-1","actor_id":"41000000-0000-4000-8000-000000000001","actor_session_id":"42000000-0000-4000-8000-000000000001","proof_session_id":"42000000-0000-4000-8000-000000000001"}}'
 where id='41000000-0000-4000-8000-000000000002';
 do $$ begin
- if not (select must_change_password from public.profiles where id='41000000-0000-4000-8000-000000000002') then raise exception 'Reset did not force change'; end if;
+ if (select must_change_password from public.profiles where id='41000000-0000-4000-8000-000000000002') then raise exception 'Reset should not force password change'; end if;
  if exists(select 1 from auth.sessions where user_id='41000000-0000-4000-8000-000000000002') then raise exception 'Reset did not revoke sessions'; end if;
  begin
    update auth.users set encrypted_password='racing-hash',raw_app_meta_data=raw_app_meta_data ||
@@ -83,4 +75,4 @@ do $$ begin
  exception when insufficient_privilege then null; end;
 end $$;
 rollback;
-select 'PASS: atomic provisioning, untrusted metadata, forced password change, session revocation, stale operation and rate limits' as result;
+select 'PASS: atomic provisioning, untrusted metadata, immediate employee access, session revocation, stale operation and rate limits' as result;

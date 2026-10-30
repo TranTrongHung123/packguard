@@ -7,7 +7,7 @@ import { cloud } from './supabase-cloud'
 import { Button } from '../../components/ui/button'
 import type { SavedVideo } from '../recording/types'
 
-export function SyncPanel({ profile }: { profile: Profile }) {
+export function SyncPanel({ profile, visible = true }: { profile: Profile; visible?: boolean }) {
   const [videos, setVideos] = useState<SavedVideo[]>([])
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -29,10 +29,38 @@ export function SyncPanel({ profile }: { profile: Profile }) {
       void queue.stop().catch(() => {}).finally(() => store.close())
     }
   }, [profile.id, profile.shop_id, profile.employee_code, retry])
+
   const count = (status: string) => videos.filter((v) => (v.syncStatus ?? 'pending') === status).length
-  return <section className="sync-panel" aria-label="Hàng đợi đồng bộ">
-    <div><strong>Video trên thiết bị</strong><p className="text-sm">Chờ: {count('pending')} · Đang tải: {count('uploading')} · Đã đồng bộ: {count('synced')} · Lỗi: {count('error')}</p></div>
-    <Button variant="outline" onClick={() => setRetry((n) => n + 1)}>Thử đồng bộ lại</Button>
-    {(error || videos.some((v) => v.syncStatus === 'error')) && <p role="alert" className="w-full text-sm text-red-800">{error || 'Một số video chưa đồng bộ. File cục bộ được giữ lại; hệ thống sẽ thử lại khi có mạng.'}</p>}
-  </section>
+  const hasError = Boolean(error) || count('error') > 0
+  const hasPendingOrUploading = count('pending') > 0 || count('uploading') > 0
+
+  if (!hasError && (!visible || videos.length === 0)) {
+    return null
+  }
+
+  return (
+    <section className="sync-panel" aria-label="Hàng đợi đồng bộ">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="text-sm font-semibold text-emerald-950">Video trên thiết bị</strong>
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+            {videos.length} video
+          </span>
+        </div>
+        <p className="mt-1 text-xs sm:text-sm text-slate-600">
+          Chờ: <strong>{count('pending')}</strong> · Đang tải: <strong>{count('uploading')}</strong> · Đã đồng bộ: <strong>{count('synced')}</strong> · Lỗi: <strong className={count('error') > 0 ? 'text-red-700' : ''}>{count('error')}</strong>
+        </p>
+      </div>
+      {(hasPendingOrUploading || hasError) && (
+        <Button variant="secondary" size="sm" className="shrink-0 bg-white" onClick={() => setRetry((n) => n + 1)}>
+          Thử đồng bộ lại
+        </Button>
+      )}
+      {hasError && (
+        <p role="alert" className="w-full text-xs sm:text-sm text-red-800">
+          {error || 'Một số video chưa đồng bộ. File cục bộ được giữ lại; hệ thống sẽ thử lại khi có mạng.'}
+        </p>
+      )}
+    </section>
+  )
 }

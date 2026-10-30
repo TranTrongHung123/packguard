@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createBarcodeDecoder, createRegionReader } from '../src/features/scanner/zxing-reader.ts'
-import { barcodeFixture } from './fixtures/code128.mjs'
+import { barcodeFixture, narrowBarcodeFixture } from './fixtures/code128.mjs'
+import { qrFixture } from './fixtures/qr.mjs'
 import { ScanPolicy, demoShipments } from '../src/features/scanner/scan-policy.ts'
 import { pixelCrop, drawScanRegion } from '../src/features/scanner/crop.ts'
 import { ScannerLoop, type ScanScheduler } from '../src/features/scanner/scanner-loop.ts'
@@ -58,6 +59,40 @@ test('all printed barcode fixtures decode to their exact values', () => {
     const fixture = barcodeFixture(code)
     const canvas = { ...fixture, getContext: () => ({ getImageData: () => fixture }) } as unknown as HTMLCanvasElement
     assert.equal(createBarcodeDecoder().decodeFromCanvas(canvas).getText(), code)
+  }
+})
+
+test('small antialiased Code 128 labels decode without modifying source pixels', () => {
+  const fixture = narrowBarcodeFixture('TEST26103001')
+  const original = new Uint8ClampedArray(fixture.data)
+  const reader = createBarcodeDecoder()
+  for (const dimmed of [false, true]) {
+    const data = dimmed ? fixture.data.map((value, index) => index % 4 === 3 ? 255 : Math.round(40 + value * .65)) : fixture.data
+    const before = new Uint8ClampedArray(data)
+    const canvas = { ...fixture, getContext: () => ({ getImageData: () => ({ data }) }) } as unknown as HTMLCanvasElement
+    assert.equal(reader.decodeFromCanvas(canvas).getText(), 'TEST26103001')
+    assert.deepEqual(data, before)
+  }
+  assert.deepEqual(fixture.data, original)
+})
+
+test('one decoder reads barcode A/B then QR C, and QR still requires the exact whitelist', () => {
+  const reader = createBarcodeDecoder()
+  const policy = new ScanPolicy(demoShipments)
+  let now = 0
+  for (const [code, fixture] of [
+    ['SPX001', barcodeFixture('SPX001')],
+    ['SPX002', barcodeFixture('SPX002')],
+    ['SPX003', qrFixture('SPX003')],
+    ['SKU001', qrFixture('SKU001')],
+    ['https://example.invalid/SPX003', qrFixture('https://example.invalid/SPX003')],
+  ] as const) {
+    const canvas = { ...fixture, getContext: () => ({ getImageData: () => fixture }) } as unknown as HTMLCanvasElement
+    const decoded = reader.decodeFromCanvas(canvas).getText()
+    assert.equal(decoded, code)
+    policy.observe(decoded, now += 160)
+    policy.observe(decoded, now += 160)
+    assert.equal(policy.observe(decoded, now += 160).status, demoShipments.includes(code) ? 'accepted' : 'invalid')
   }
 })
 
