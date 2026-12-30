@@ -44,7 +44,7 @@ export class RecorderSession implements RecorderPort {
       if (this.stopRequestedMono !== null || this.failed) return
       if (this.recorder.state !== 'recording') {
         this.failed = true
-        this.rejectStart?.(new Error('Recorder đã ngừng trước khi xác nhận bắt đầu.'))
+        this.rejectStart?.(new Error('Quá trình quay bị gián đoạn ngay khi bắt đầu.'))
         void this.stop()
         return
       }
@@ -54,13 +54,13 @@ export class RecorderSession implements RecorderPort {
     })
     this.listen('error', () => {
       this.failed = true
-      this.rejectStart?.(new Error('MediaRecorder báo lỗi.'))
+      this.rejectStart?.(new Error('Không thể bắt đầu quay. Hãy mở lại camera.'))
       this.unexpected()
       void this.stop()
     })
     this.listen('stop', () => {
       const unsolicited = this.stopRequestedMono === null
-      this.rejectStart?.(new Error('Recorder đã dừng trước khi xác nhận bắt đầu.'))
+      this.rejectStart?.(new Error('Quá trình quay bị gián đoạn ngay khi bắt đầu.'))
       if (unsolicited) this.failed = true
       this.finish(true)
       if (unsolicited) this.unexpected()
@@ -87,12 +87,12 @@ export class RecorderSession implements RecorderPort {
     if (this.startPromise) return this.startPromise
     this.startPromise = new Promise((resolve, reject) => { this.resolveStart = resolve; this.rejectStart = reject })
     this.startTimer = setTimeout(() => {
-      this.failed = true; this.rejectStart?.(new Error('Không nhận được xác nhận bắt đầu ghi hình.')); void this.stop()
+      this.failed = true; this.rejectStart?.(new Error('Chưa bắt đầu quay được. Hãy mở lại camera.')); void this.stop()
     }, this.timeoutMs)
     try { this.recorder.start(1000) }
     catch (error) {
       this.failed = true; clearTimeout(this.startTimer)
-      this.rejectStart?.(error instanceof Error ? error : new Error('Không thể bắt đầu ghi hình.'))
+      this.rejectStart?.(new Error('Không thể bắt đầu quay. Hãy mở lại camera.', { cause: error }))
       if (this.recorder.state === 'inactive') this.finish(false)
       else void this.stop()
     }
@@ -112,13 +112,13 @@ export class RecorderSession implements RecorderPort {
 }
 
 export function createRecorder(stream: MediaStream, unexpected: () => void): RecorderPort {
-  if (typeof MediaRecorder === 'undefined') throw new Error('Safari này chưa có MediaRecorder.')
+  if (typeof MediaRecorder === 'undefined') throw new Error('Thiết bị này chưa hỗ trợ quay video trong trình duyệt.')
   const types = supportedMimeTypes(MediaRecorder)
-  if (!types.length) throw new Error('Không có định dạng video được MediaRecorder hỗ trợ.')
+  if (!types.length) throw new Error('Trình duyệt chưa hỗ trợ định dạng video cần thiết. Hãy dùng trình duyệt khác.')
   // Constructor support can differ from isTypeSupported; retry before any recorder starts.
   for (const mimeType of types) {
     try { return new RecorderSession(new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 }), unexpected, undefined, undefined, () => stream.getTracks().forEach((track) => track.stop())) }
     catch { /* try the next supported container */ }
   }
-  throw new Error('Không thể tạo MediaRecorder với các định dạng được báo hỗ trợ.')
+  throw new Error('Không thể bắt đầu quay. Hãy mở lại camera.')
 }

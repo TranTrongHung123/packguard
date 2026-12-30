@@ -2,9 +2,22 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" sizes="any" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1d4ed8" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <script>
+      // Apply the saved palette before the app bundle loads.
+      try {
+        const theme = localStorage.getItem('packguard.theme')
+        if (theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.dataset.theme = 'dark'
+          document.querySelector('meta[name="theme-color"]').content = '#0d192b'
+        }
+      } catch { /* Storage may be unavailable. */ }
+    </script>
+    <style>:where(html[data-theme="dark"]) { background: #0d192b; color-scheme: dark; }</style>
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="description" content="PackGuard – tự động ghi hình đóng hàng, lưu và tra cứu video theo mã vận đơn." />

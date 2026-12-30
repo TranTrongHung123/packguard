@@ -35,7 +35,7 @@ export function RegistrationForm({ onBack }: { onBack: () => void }) {
         email: loginEmail(username),
         password,
       })
-      if (error) setError('Đã tạo shop thành công. Hãy đăng nhập để tiếp tục.')
+      if (error) setError('Đã tạo shop. Hãy đăng nhập để tiếp tục.')
     } catch (error) {
       setError(
         error instanceof Error
@@ -62,12 +62,18 @@ export function RegistrationForm({ onBack }: { onBack: () => void }) {
           required
           disabled={busy}
           autoComplete="organization"
-          placeholder="Tên cửa hàng của bạn"
+          placeholder="Nhập tên cửa hàng của bạn"
         />
       </label>
-      <label className="field">
-        Tên đăng nhập
+      <div className="field">
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="shop-username">Tên đăng nhập</label>
+          <span id="username-hint" className="hint">
+            4–40 ký tự
+          </span>
+        </div>
         <input
+          id="shop-username"
           name="username"
           minLength={4}
           maxLength={40}
@@ -77,14 +83,22 @@ export function RegistrationForm({ onBack }: { onBack: () => void }) {
           autoComplete="username"
           required
           disabled={busy}
-          placeholder="Ví dụ shop.mau"
+          placeholder="Chọn tên đăng nhập"
           aria-describedby="username-hint"
+          onInput={(event) => event.currentTarget.setCustomValidity('')}
+          onInvalid={({ currentTarget: input }) => {
+            if (!input.validity.patternMismatch) return
+            if (!/^[a-zA-Z0-9]/.test(input.value)) {
+              input.setCustomValidity('Bắt đầu bằng chữ không dấu hoặc số.')
+            } else if (input.value.length < 4) {
+              input.setCustomValidity('Nhập ít nhất 4 ký tự.')
+            } else {
+              input.setCustomValidity('Chỉ dùng chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.')
+            }
+          }}
         />
-        <span id="username-hint" className="hint">
-          4–40 ký tự, bắt đầu bằng chữ hoặc số.
-        </span>
-      </label>
-      <PasswordField disabled={busy} newPassword />
+      </div>
+      <PasswordField disabled={busy} newPassword placeholder="Tạo mật khẩu" />
       <PasswordField disabled={busy} newPassword confirm />
       {error && (
         <p role="alert" className="auth-alert">

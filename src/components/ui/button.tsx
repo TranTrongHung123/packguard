@@ -4,24 +4,17 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
 const variants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-45 select-none shrink-0',
+  'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[background-color,filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:bg-raised disabled:text-muted disabled:border-transparent active:brightness-90 select-none shrink-0',
   {
     variants: {
       variant: {
-        default:
-          'bg-blue-700 text-white shadow-xs hover:bg-blue-800 active:bg-blue-900',
-        secondary:
-          'border border-blue-200 bg-blue-50/90 text-blue-900 hover:bg-blue-100/90 active:bg-blue-200/70',
-        outline:
-          'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100',
-        warning:
-          'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/80 active:bg-amber-200/60',
-        danger:
-          'bg-red-600 text-white shadow-xs hover:bg-red-700 active:bg-red-800',
-        dangerOutline:
-          'border border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100/80 hover:border-red-300 active:bg-red-200/60',
-        ghost:
-          'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+        default: 'bg-primary text-white shadow-xs hover:brightness-95',
+        secondary: 'border border-tint-stroke bg-tint text-accent hover:brightness-95',
+        outline: 'border border-stroke bg-surface text-ink hover:bg-raised',
+        warning: 'border border-warning/35 bg-warning-bg text-warning hover:brightness-95',
+        danger: 'bg-red-700 text-white shadow-xs hover:bg-red-800',
+        dangerOutline: 'border border-danger-stroke bg-danger-bg text-danger hover:brightness-95',
+        ghost: 'text-accent hover:bg-raised',
       },
       size: {
         default: 'min-h-11 px-4 py-2.5 text-sm',
@@ -48,6 +41,7 @@ export function Button({
   return (
     <Component
       data-slot="button"
+      data-variant={variant ?? 'default'}
       className={cn(variants({ variant, size, className }))}
       {...props}
     />

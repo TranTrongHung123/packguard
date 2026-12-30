@@ -19,12 +19,12 @@ function cameraError(error: unknown): string {
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Quyền camera bị từ chối hoặc bị chặn. Cho phép Camera trong cài đặt trang web của Safari rồi thử lại.'
-    case 'NotFoundError': return 'Không tìm thấy camera. Hãy thử trên iPhone có camera sau.'
-    case 'OverconstrainedError': return 'Không tìm thấy camera sau phù hợp. Hãy mở trang trên iPhone có camera sau.'
+      return 'Quyền camera đang bị chặn. Hãy cho phép PackGuard dùng camera trong cài đặt trang web.'
+    case 'NotFoundError': return 'Không tìm thấy camera. Hãy kiểm tra thiết bị rồi thử lại.'
+    case 'OverconstrainedError': return 'Không tìm thấy camera sau phù hợp. Hãy dùng thiết bị có camera sau.'
     case 'NotReadableError':
     case 'AbortError': return 'Không thể truy cập camera. Đóng ứng dụng đang dùng camera rồi thử lại.'
-    default: return 'Không thể mở camera. Kiểm tra quyền camera và thử lại trên Safari qua HTTPS.'
+    default: return 'Không thể mở camera. Kiểm tra quyền truy cập rồi thử lại.'
   }
 }
 
@@ -84,16 +84,16 @@ export class CameraController {
     if (this.disposed || this.state.requestPending || this.state.status === 'starting' || this.state.status === 'ready') return
     const { mediaDevices } = this.environment
     if (!this.environment.isSecureContext) {
-      this.fail('Camera cần kết nối bảo mật. Hãy mở địa chỉ HTTPS của PackGuard trên Safari.')
+      this.fail('Mở PackGuard bằng liên kết HTTPS để dùng camera.')
       return
     }
     if (!mediaDevices?.getUserMedia || !mediaDevices.getSupportedConstraints().facingMode) {
-      this.fail('Trình duyệt không hỗ trợ truy cập camera sau. Hãy dùng Safari trên iPhone và mở trang trực tiếp.')
+      this.fail('Không truy cập được camera sau. Hãy mở PackGuard bằng trình duyệt khác.')
       return
     }
 
     const generation = ++this.generation
-    this.update({ status: 'starting', requestPending: true, message: 'Cho phép truy cập camera khi Safari hỏi. Bạn có thể dừng trong lúc chờ.' })
+    this.update({ status: 'starting', requestPending: true, message: 'Cho phép PackGuard dùng camera để quét mã.' })
     try {
       let stream: MediaStream
       try {
@@ -117,7 +117,7 @@ export class CameraController {
       }
       const facing = track.getSettings().facingMode
       if (facing && facing !== 'environment') {
-        this.fail('Camera được cấp không phải camera sau. Hãy thử lại trên iPhone.')
+        this.fail('Không mở được camera sau. Hãy kiểm tra camera rồi thử lại.')
         return
       }
       this.listen(track, 'ended', () => this.interrupt())
@@ -162,7 +162,7 @@ export class CameraController {
 
   interrupt() {
     if (this.state.status === 'starting' || this.state.status === 'ready') {
-      this.fail('Camera bị gián đoạn hoặc Safari đã chuyển nền. Trở lại trang và bấm BẮT ĐẦU CAMERA để mở lại.')
+      this.fail('Camera đã dừng. Bấm Bắt đầu camera để mở lại.')
     }
   }
 

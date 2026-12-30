@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { liveQuery } from 'dexie'
-import type { SavedVideo, RecordingIdentity } from './types'
-import { LocalVideoStore } from './video-store'
+import { useEmployeeVideos } from '../employee/use-employee-videos'
+import { matchesVideo } from '../employee/recording-links'
+import type { SavedVideo } from './types'
 import { Button } from '../../components/ui/button'
 
 import { VideoDialog, VideoTable, VideoRow } from './video-browser'
@@ -59,40 +59,24 @@ export function RecoveryVideos({ videos }: { videos: SavedVideo[] }) {
   )
 }
 
-export function VideoList({ identity }: { identity: RecordingIdentity }) {
-  const [stored, setStored] = useState<SavedVideo[] | null>(null)
-  const [error, setError] = useState('')
+export function VideoList({ linkedCode }: { linkedCode?: string }) {
+  const { stored, error } = useEmployeeVideos()
   const [page, setPage] = useState(0)
-  useEffect(() => {
-    const store = new LocalVideoStore(undefined, identity)
-    const sub = liveQuery(() => store.list()).subscribe({
-      next: (rows) => {
-        setStored(rows)
-        setError('')
-      },
-      error: () =>
-        setError(
-          'Không đọc được video trên thiết bị. Không xóa dữ liệu trình duyệt. Hãy thử mở lại trang sau khi đã lưu xong phiên quay.',
-        ),
-    })
-    return () => {
-      sub.unsubscribe()
-      store.close()
-    }
-  }, [identity])
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(linkedCode ?? '')
   const [selected, setSelected] = useState<SavedVideo | null>(null)
-  const rows = (stored ?? []).filter((video) => video.code.toLowerCase().includes(query.toLowerCase().trim()))
+  const rows = (stored ?? []).filter((video) => matchesVideo(video.code, query, linkedCode))
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 12) - 1))
   return (
     <section className="panel list-panel" aria-label="Video đã quay">
-      <SearchField
-        value={query}
-        update={(value) => {
-          setPage(0)
-          setQuery(value)
-        }}
-      />
+      <div className="search-bar">
+        <SearchField
+          value={query}
+          update={(value) => {
+            setPage(0)
+            setQuery(value)
+          }}
+        />
+      </div>
       {error && (
         <p className="auth-alert" role="alert">
           {error}

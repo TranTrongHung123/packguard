@@ -21,7 +21,9 @@ export function ShopSettings() {
     setError('')
     try {
       if (file.size > 1024 * 1024) throw new Error()
-      setInput(await file.text())
+      const text = await file.text()
+      setInput(text)
+      if (!text.trim()) setError('Tệp không có mã vận đơn.')
     } catch {
       setInput('')
       setError('Không đọc được tệp. Hãy chọn tệp CSV hoặc TXT một cột, tối đa 1 MB.')
@@ -48,7 +50,12 @@ export function ShopSettings() {
         )
         .select('id')
       if (error) throw error
-      setMessage(`Đã thêm ${data.length} mã mới. Bỏ qua ${codes.length + repeated - data.length} mã trùng.`)
+      const skipped = codes.length + repeated - data.length
+      setMessage(
+        data.length
+          ? `Đã thêm ${data.length} mã.${skipped ? ` Bỏ qua ${skipped} mã trùng.` : ''}`
+          : 'Tất cả mã đã có trong danh sách.',
+      )
       setInput('')
       setOpen(false)
       shipments.reload()
@@ -78,14 +85,15 @@ export function ShopSettings() {
       </div>
       {open && (
         <form className="panel mb-4 space-y-3" onSubmit={importCodes}>
-          <h2>Thêm mã trước ca đóng hàng</h2>
-          <p className="subtitle">
-            Mã có sẵn sẽ tự chuyển đơn khi quét. Nhân viên có thể xác nhận từng mã mới tại bàn khi có mạng.
-          </p>
+          <h2>Thêm mã vận đơn</h2>
           <label className="field">
-            Dán một cột hoặc nhập mỗi dòng một mã
+            <span className="flex flex-wrap items-center justify-between gap-x-2">
+              Nhập hoặc dán mã
+              <span className="hint">Tối đa 1.000 mã</span>
+            </span>
             <textarea
-              rows={5}
+              placeholder="Mỗi dòng một mã"
+              rows={4}
               autoCapitalize="none"
               autoCorrect="off"
               disabled={busy}
@@ -97,10 +105,25 @@ export function ShopSettings() {
               }}
             />
           </label>
-          <label className="field">
-            Hoặc chọn tệp CSV, TXT một cột
+          <label className="file-picker">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+            </svg>
+            <span>Chọn tệp CSV hoặc TXT</span>
+            <span className="hint">1 cột, tối đa 1 MB</span>
             <input
               type="file"
+              className="sr-only"
               accept=".csv,.txt,text/csv,text/plain"
               disabled={busy}
               onChange={(event) => {
@@ -110,16 +133,22 @@ export function ShopSettings() {
               }}
             />
           </label>
-          <p className="subtitle" role="status">
-            {parsed.codes.length} / 1.000 mã · {parsed.repeated} dòng trùng
-          </p>
+          {parsed.repeated > 0 && !parsed.error && (
+            <p className="hint" role="status">
+              Sẽ bỏ qua {parsed.repeated} dòng trùng.
+            </p>
+          )}
           {(error || parsed.error) && (
             <p className="auth-alert" role="alert">
               {error || parsed.error}
             </p>
           )}
-          <Button disabled={busy || !!parsed.error || !parsed.codes.length}>
-            {busy ? 'Đang xử lý…' : 'Thêm vào danh sách'}
+          <Button className="w-full sm:w-auto" disabled={busy || !!parsed.error || !parsed.codes.length}>
+            {busy
+              ? 'Đang xử lý…'
+              : parsed.codes.length && !parsed.error
+                ? `Thêm ${parsed.codes.length} mã`
+                : 'Thêm mã'}
           </Button>
         </form>
       )}

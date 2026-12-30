@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { backend, supabase, type Profile } from '../../lib/supabase'
 import { AuthContext } from './auth-context'
 import { Button } from '../../components/ui/button'
 import { Login } from './login'
 
 export function AuthGate({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
   const [state, setState] = useState<{ loading: boolean; profile: Profile | null; signedIn: boolean; error: string }>({ loading: true, profile: null, signedIn: false, error: '' })
   const [revision, setRevision] = useState(0)
   useEffect(() => {
@@ -46,8 +48,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => { mounted = false; generation++; subscription.unsubscribe(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [revision])
   if (!supabase) return <main className="auth-card"><h1>Chưa thể kết nối</h1><p>Vui lòng liên hệ người quản trị để kiểm tra cấu hình ứng dụng.</p></main>
-  if (state.loading) return <main className="auth-loading" role="status"><img width="44" height="44" src="/app-icon.svg" alt="PackGuard" /><p>Đang tải PackGuard…</p></main>
+  if (state.loading) return <main className="auth-loading" role="status"><img width="44" height="44" src="/app-icon.svg?v=2" alt="PackGuard" /><p>Đang tải PackGuard…</p></main>
   if (state.profile) return <AuthContext.Provider value={state.profile}>{children}</AuthContext.Provider>
-  if (state.signedIn) return <main className="auth-card"><p role="alert" className="text-sm text-red-700">{state.error}</p><div className="flex gap-2"><Button className="flex-1" onClick={() => setRevision((n) => n + 1)}>Thử lại</Button><Button className="flex-1" variant="dangerOutline" onClick={() => { void backend().auth.signOut({ scope: 'local' }) }}>Đăng xuất</Button></div></main>
+  if (state.signedIn) return <main className="auth-card"><p role="alert" className="text-sm text-danger">{state.error}</p><div className="flex gap-2"><Button className="flex-1" onClick={() => setRevision((n) => n + 1)}>Thử lại</Button><Button className="flex-1" variant="dangerOutline" onClick={() => { void backend().auth.signOut({ scope: 'local' }) }}>Đăng xuất</Button></div></main>
+  // Clear the previous user's route before login. An active session keeps its current page.
+  if (pathname !== '/') return <Navigate to="/" replace />
   return <Login initialError={state.error} />
 }

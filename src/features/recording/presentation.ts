@@ -20,5 +20,5 @@ export const syncLabels = {
   pending: 'Chờ đồng bộ',
   uploading: 'Đang tải lên',
   synced: 'Đã đồng bộ',
-  error: 'Đồng bộ lỗi',
+  error: 'Lỗi đồng bộ',
 }

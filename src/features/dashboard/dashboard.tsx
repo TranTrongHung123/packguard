@@ -5,7 +5,7 @@ import { useProfile } from '../auth/auth-context'
 import { Button } from '../../components/ui/button'
 import { videoBucket } from '../sync/supabase-cloud'
 
-import { Pagination, SearchField, StatusFilters } from '../../components/list-tools'
+import { Pagination, RefreshButton, SearchField, StatusFilters } from '../../components/list-tools'
 import { VideoDialog, VideoRow, VideoTable } from '../recording/video-browser'
 import { isShipmentCode } from '../employee/shipment-code'
 
@@ -114,14 +114,7 @@ export function Dashboard() {
     <main className="workspace">
       <div className="page-title-bar">
         <h1>Video đóng hàng</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={state.loading}
-          onClick={() => setRevision((n) => n + 1)}
-        >
-          Làm mới
-        </Button>
+        <RefreshButton disabled={state.loading} reload={() => setRevision((n) => n + 1)} />
       </div>
       <section className="panel list-panel">
         <form
@@ -135,38 +128,30 @@ export function Dashboard() {
             value={query}
             update={(value) => {
               setQuery(value)
-              if (!value && filter) search('')
+              if (!value.trim() && filter) search('')
             }}
           />
-          <Button disabled={invalid}>Tìm kiếm</Button>
+          <Button disabled={invalid}>Tìm</Button>
         </form>
         {invalid && (
           <p className="auth-alert" role="alert">
             Chỉ nhập chữ không dấu, số, dấu - hoặc _.
           </p>
         )}
-        <StatusFilters
-          options={options}
-          current={status}
-          choose={(value) => {
-            setPage(0)
-            setStatus(value)
-          }}
-        />
-        {filter && (
-          <div className="active-filter">
-            <span>Kết quả cho “{filter}”</span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setQuery('')
-                search('')
-              }}
-            >
-              Bỏ lọc
-            </Button>
-          </div>
+        {state.total > 0 || status !== 'all' ? (
+          <StatusFilters
+            options={options}
+            current={status}
+            choose={(value) => {
+              setPage(0)
+              setStatus(value)
+            }}
+          />
+        ) : null}
+        {filter && query.trim() !== filter && !state.error && !state.loading && (
+          <p className="hint" role="status">
+            Kết quả cho “{filter}”
+          </p>
         )}
         {state.error && (
           <p role="alert" className="auth-alert">
@@ -199,11 +184,8 @@ export function Dashboard() {
               })}
             </VideoTable>
           ))}
-        <Pagination page={page} total={state.total} setPage={setPage} />
+        {!state.loading && !state.error && <Pagination page={page} total={state.total} setPage={setPage} />}
       </section>
-      <p className="footnote">
-        Video lưu trên điện thoại khi mất mạng sẽ xuất hiện sau khi thiết bị kết nối và đồng bộ.
-      </p>
       {selected && <CloudPlayer row={selected} onClose={() => setSelected(null)} />}
     </main>
   )

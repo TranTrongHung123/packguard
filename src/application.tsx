@@ -8,12 +8,16 @@ import {
   Route,
   Routes,
   useLocation,
+  useMatch,
 } from 'react-router-dom'
 import { AuthGate } from './features/auth/auth-gate'
 import { useProfile } from './features/auth/auth-context'
 import { backend } from './lib/supabase'
+import { EmployeeWorkspace } from './features/employee/employee-workspace'
+import { ThemeContext, useAppTheme } from './features/theme/theme'
 import './App.css'
 import './application.css'
+import './employee.css'
 
 const SyncPanel = lazy(() => import('./features/sync/sync-panel').then((m) => ({ default: m.SyncPanel })))
 const EmployeePage = lazy(() => import('./features/employee-page').then((m) => ({ default: m.EmployeePage })))
@@ -46,12 +50,17 @@ const router = createBrowserRouter([
 ])
 
 export default function Application() {
-  return <RouterProvider router={router} />
+  const theme = useAppTheme()
+  return (
+    <ThemeContext.Provider value={theme}>
+      <RouterProvider router={router} />
+    </ThemeContext.Provider>
+  )
 }
 
 function Session() {
   const profile = useProfile()
-  return <AuthenticatedApp key={profile.id} />
+  return <AuthenticatedApp key={JSON.stringify([profile.shop_id, profile.id, profile.role])} />
 }
 
 function VideoIcon() {
@@ -144,6 +153,7 @@ function AuthenticatedApp() {
   const profile = useProfile()
   const location = useLocation()
   const [busy, setBusy] = useState(false)
+  const [syncSlot, setSyncSlot] = useState<HTMLDivElement | null>(null)
   const [error, setError] = useState('')
   const owner = profile.role === 'owner'
   const [shopName, setShopName] = useState('')
@@ -192,13 +202,60 @@ function AuthenticatedApp() {
         { to: '/account', label: 'Tài khoản', icon: <UserCircleIcon /> },
       ]
 
+  // Reserve the camera layout before the first preview measurement.
+  const cameraRoute = useMatch('/camera') !== null && !owner
+  const videoRoute = useMatch('/videos') !== null && !owner
+  const accountRoute = useMatch('/account') !== null
+  const title = videoRoute ? 'Video của tôi' : accountRoute ? 'Tài khoản' : 'Mã vận đơn'
+  const navigation = (
+    <nav className="mobile-bottom-nav" aria-label="Điều hướng chính">
+      {navItems.map((item) => (
+        <NavLink key={item.to} to={item.to} className="mobile-nav-item">
+          {item.icon}
+          <span>{item.label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  )
+  const routes = (
+    <Suspense
+      fallback={
+        <p className={!owner ? 'employee-loading' : 'workspace text-sm text-muted'} role="status">
+          Đang tải giao diện…
+        </p>
+      }
+    >
+      <Routes>
+        <Route
+          path="/camera"
+          element={
+            !owner ? (
+              <EmployeePage navigation={navigation} onBusy={setBusy} onSyncSlot={setSyncSlot} />
+            ) : (
+              <Navigate to="/dashboard" replace />
+            )
+          }
+        />
+        <Route path="/dashboard" element={owner ? <Dashboard /> : <Navigate to="/camera" replace />} />
+        <Route path="/shipments" element={owner ? <ShopSettings /> : <EmployeeShipmentsPage />} />
+        <Route
+          path="/videos"
+          element={!owner ? <EmployeeVideosPage /> : <Navigate to="/dashboard" replace />}
+        />
+        <Route path="/staff" element={owner ? <StaffAccounts /> : <Navigate to="/camera" replace />} />
+        <Route path="/shop" element={<Navigate to={owner ? '/shipments' : '/camera'} replace />} />
+        <Route path="/account" element={<AccountPage shopName={shopName} onLogout={logout} />} />
+        <Route path="*" element={<Navigate to={owner ? '/dashboard' : '/camera'} replace />} />
+      </Routes>
+    </Suspense>
+  )
   return (
-    <div className={busy ? 'app-frame focus-mode' : 'app-frame'}>
-      {!busy && (
+    <div className={owner ? 'app-frame' : 'app-frame employee-mode'}>
+      {owner && (
         <header className="app-header">
           <div className="app-header-inner">
             <div className="brand">
-              <img src="/app-icon.svg" alt="" />
+              <img src="/app-icon.svg?v=2" alt="" />
               PackGuard
             </div>
             <nav className="desktop-nav" aria-label="Điều hướng chính">
@@ -210,7 +267,7 @@ function AuthenticatedApp() {
               ))}
             </nav>
             <NavLink to="/account" className="user-badge" title="Xem tài khoản">
-              <span>{owner ? shopName || 'Chủ shop' : profile.employee_code}</span>
+              <span>{shopName || 'Chủ shop'}</span>
             </NavLink>
           </div>
         </header>
@@ -221,11 +278,11 @@ function AuthenticatedApp() {
         </p>
       )}
 
-      {error && (
+      {owner && error && (
         <div className="mx-auto w-full max-w-[1160px] px-4 pt-3 sm:px-6">
           <p
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800"
+            className="rounded-xl border border-danger-stroke bg-danger-bg px-3.5 py-2 text-xs text-danger"
           >
             {error}
           </p>
@@ -234,49 +291,26 @@ function AuthenticatedApp() {
 
       {!owner && (
         <Suspense fallback={null}>
-          <SyncPanel
-            profile={profile}
-            visible={location.pathname === '/videos'}
-            compact={location.pathname === '/camera'}
-          />
+          <SyncPanel profile={profile} slot={syncSlot} visible={videoRoute} compact={cameraRoute} />
         </Suspense>
       )}
 
-      <Suspense
-        fallback={
-          <p className="workspace text-sm text-slate-600" role="status">
-            Đang tải giao diện…
-          </p>
-        }
-      >
-        <Routes>
-          <Route
-            path="/camera"
-            element={!owner ? <EmployeePage onBusy={setBusy} /> : <Navigate to="/dashboard" replace />}
-          />
-          <Route path="/dashboard" element={owner ? <Dashboard /> : <Navigate to="/camera" replace />} />
-          <Route path="/shipments" element={owner ? <ShopSettings /> : <EmployeeShipmentsPage />} />
-          <Route
-            path="/videos"
-            element={!owner ? <EmployeeVideosPage /> : <Navigate to="/dashboard" replace />}
-          />
-          <Route path="/staff" element={owner ? <StaffAccounts /> : <Navigate to="/camera" replace />} />
-          <Route path="/shop" element={<Navigate to={owner ? '/shipments' : '/camera'} replace />} />
-          <Route path="/account" element={<AccountPage shopName={shopName} onLogout={logout} />} />
-          <Route path="*" element={<Navigate to={owner ? '/dashboard' : '/camera'} replace />} />
-        </Routes>
-      </Suspense>
-
-      {!busy && (
-        <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
-          {navItems.map((item) => (
-            <NavLink key={item.to} to={item.to} className="mobile-nav-item">
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+      {owner || cameraRoute ? (
+        routes
+      ) : (
+        <EmployeeWorkspace title={title} controls={navigation}>
+          <div className="employee-scroll" data-scroll-region="" key={location.pathname}>
+            {error && (
+              <p role="alert" className="auth-alert">
+                {error}
+              </p>
+            )}
+            {videoRoute && <div className="video-sync-slot" ref={setSyncSlot} />}
+            {routes}
+          </div>
+        </EmployeeWorkspace>
       )}
+      {owner && navigation}
     </div>
   )
 }

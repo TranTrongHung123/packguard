@@ -12,7 +12,7 @@ export const initialRecordingState: RecordingState = {
   status: 'loading',
   code: null,
   startedAt: null,
-  message: 'Đang đọc video cục bộ…',
+  message: 'Đang tải video trên máy…',
   videos: [],
   recovery: [],
   gaps: [],
@@ -241,12 +241,12 @@ export class RecordingSessionManager {
     } catch {
       this.update({ recovery: [...this.state.recovery, video] })
       throw new Error(
-        'Không lưu được video cục bộ. Có thể máy đã đầy. Hãy tải ngay hoặc thử lưu lại trước khi đóng trang.',
+        'Không lưu được video trên máy. Hãy tải video hoặc thử lưu lại trước khi đóng trang.',
       )
     }
     if (!output.complete)
       throw new Error(
-        'Không thu được phiên video hoàn chỉnh. Đã giữ phần dữ liệu nhận được. Hãy kiểm tra video khôi phục.',
+        'Video bị gián đoạn. Hãy kiểm tra phần đã lưu trong mục Video.',
       )
     return { output, saveMs: this.clock() - startSave }
   }
@@ -312,7 +312,7 @@ export class RecordingSessionManager {
           return
         }
       }
-      this.update({ message: 'Đã lưu lại dữ liệu cục bộ. Kiểm tra video rồi xác nhận tiếp tục.' })
+      this.update({ message: 'Đã lưu video trên máy. Hãy kiểm tra video trước khi tiếp tục.' })
     })
   }
   acknowledgeError() {
@@ -341,7 +341,7 @@ export class RecordingSessionManager {
       this.completed.delete(code)
       this.warned.delete(code)
       this.update({
-        notice: `Đã cho phép quay lại ${code}. Quét nhãn để bắt đầu phiên mới. Video cũ được giữ nguyên.`,
+        notice: `Quét lại mã ${code} để quay thêm.`,
       })
     }
   }

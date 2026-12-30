@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light;
+  --page-bg: #f5f7fb;
+  --surface: #fff;
+  --raised: #edf2f9;
+  --ink: #12223d;
+  --muted: #52647e;
+  --rule: #dce4f0;
+  --stroke: #c4cfdf;
+  --input-bg: #fff;
+  --input-stroke: #b9c7db;
+  --placeholder: #60728b;
+  --accent: #1d4ed8;
+  --primary: #1d4ed8;
+  --tint: #e4edff;
+  --tint-stroke: #a8c5fe;
+  --success-bg: #def8ec;
+  --success: #075a41;
+  --warning-bg: #fff4d9;
+  --warning: #884709;
+  --danger-bg: #fff0f1;
+  --danger: #a52136;
+  --danger-stroke: #f4c3cd;
+  --auth-bg: radial-gradient(circle at 25% 30%, #e2edff, #f3f7fe 44%, #f8fafc);
+  --camera-bg: radial-gradient(ellipse at 50% 32%, #e6efff, #f5f9ff 64%, #fff);
+  color: var(--ink);
+  background: var(--page-bg);
+}
+
+:root[data-theme="dark"], :root[data-camera="active"] {
+  color-scheme: dark;
+  --page-bg: #0d192b;
+  --surface: #18283f;
+  --raised: #233751;
+  --ink: #f7faff;
+  --muted: #b7c8e0;
+  --rule: #334861;
+  --stroke: #415879;
+  --input-bg: #101e33;
+  --input-stroke: #506787;
+  --placeholder: #9fb3cf;
+  --accent: #a3ccff;
+  --primary: #2460d8;
+  --tint: #203e66;
+  --tint-stroke: #507cb4;
+  --success-bg: #12443e;
+  --success: #92f0cb;
+  --warning-bg: #47371e;
+  --warning: #ffdb96;
+  --danger-bg: #452538;
+  --danger: #ffb6c4;
+  --danger-stroke: #824858;
+  --auth-bg: radial-gradient(circle at 25% 30%, #1a3356, #0d192b 64%);
+  --camera-bg: radial-gradient(ellipse at 50% 32%, #203d68, #142742 58%, #122239);
+}
+
+.theme-picker { min-width: 0; }
+.theme-picker legend { font-size: 15px; font-weight: 650; margin-bottom: 10px; }
+.theme-options {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  border-radius: 14px; background: var(--page-bg); padding: 4px;
+}
+.theme-options label { cursor: pointer; min-width: 0; position: relative; }
+.theme-options span {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; min-height: 64px; padding: 8px 2px; gap: 5px; border-radius: 11px;
+  font-size: 13px; font-weight: 600; text-align: center; line-height: 1.3;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .theme-options label:hover span { background: var(--raised); }
+}
+.theme-options input:checked + span {
+  color: white; background: var(--primary); box-shadow: 0 2px 5px #0e357c25;
+}
+.theme-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }

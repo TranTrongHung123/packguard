@@ -22,68 +22,58 @@ function Timer({ start }: { start: number }) {
   return <time aria-label="Thời lượng">{formatDuration(now - start)}</time>
 }
 
-export function RecordingPanel({
-  state,
-  finish,
-  retrySave,
-  acknowledgeError,
-  employeeCode,
-  interrupt,
-  cameraReady = true,
-}: {
-  state: RecordingState
-  finish: () => Promise<void>
-  retrySave: () => void
-  acknowledgeError: () => void
-  employeeCode: string
-  interrupt: () => void
-  cameraReady?: boolean
-}) {
+export function RecordingPanel({ state, employeeCode }: { state: RecordingState; employeeCode: string }) {
   const recording = state.status === 'recording'
-  const error = state.status === 'error'
-  const idle = state.status === 'idle'
-  if (!cameraReady && idle) return null
+  if (state.status === 'error') return null
   return (
-    <section className="recording-panel" aria-label="Phiên đang quay">
-      <div className="rec-heading">
-        <h2 role="status" className={`rec-state ${state.status}`}>
-          {recording && <span aria-hidden="true">● REC</span>}
-          {labels[state.status]}
+    <section className="recording-panel" aria-label="Trạng thái quay">
+      <div className={`rec-state ${state.status}`}>
+        <h2 role="status">
+          <span className="rec-dot" aria-hidden="true" />
+          {recording ? (
+            <>
+              <span className="sr-only">Đang quay</span>
+              <span aria-hidden="true">REC</span>
+            </>
+          ) : (
+            labels[state.status]
+          )}
         </h2>
         {recording && state.startedAt != null && <Timer key={state.startedAt} start={state.startedAt} />}
       </div>
       {recording && state.startedAt != null && (
-        <div className="current-shipment">
+        <div className="current-shipment" data-long={(state.code?.length ?? 0) > 22 || undefined}>
           <strong aria-label="Mã vận đơn">{state.code}</strong>
-          <p>
+          <span>
             {employeeCode} · {formatDate(state.startedAt)}
-          </p>
+          </span>
         </div>
       )}
-      {(error || (!idle && !recording)) && (
-        <p className={error ? 'auth-alert' : 'recording-notice'} role={error ? 'alert' : 'status'}>
-          {state.message}
-        </p>
-      )}
-      {recording && (
-        <div className="recording-actions">
-          <Button onClick={() => void finish()}>KẾT THÚC &amp; LƯU</Button>
-          <Button variant="dangerOutline" onClick={interrupt}>
-            Dừng do sự cố
-          </Button>
-        </div>
-      )}
-      {state.notice && (
-        <p className="rec-notice" role="status">
-          {state.notice}
-        </p>
-      )}
-      {state.recovery.length > 0 && (
+    </section>
+  )
+}
+
+export function RecordingError({
+  state,
+  retrySave,
+  acknowledgeError,
+}: {
+  state: RecordingState
+  retrySave: () => void
+  acknowledgeError: () => void
+}) {
+  if (state.status !== 'error') return null
+  return (
+    <section className="recording-error">
+      <h2>{labels.error}</h2>
+      <p className="auth-alert" role="alert">
+        {state.message}
+      </p>
+      {state.recovery.length > 0 ? (
         <Button className="w-full" variant="outline" onClick={retrySave}>
           Thử lưu lại video khôi phục
         </Button>
-      )}
-      {error && !state.recovery.length && (
+      ) : (
         <Button className="w-full" variant="outline" onClick={acknowledgeError}>
           Đã kiểm tra lỗi · Tiếp tục
         </Button>

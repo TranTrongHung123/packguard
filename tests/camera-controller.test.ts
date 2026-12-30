@@ -111,6 +111,7 @@ for (const [name, message] of [
     await context.controller.start()
     assert.equal(context.latest().status, 'error')
     assert.ok(context.latest().message.startsWith(message))
+    assert.doesNotMatch(context.latest().message, /Safari|iPhone|MediaRecorder/)
     assert.equal(context.latest().requestPending, false)
     await context.controller.start()
     assert.equal(context.latest().status, 'ready')

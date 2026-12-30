@@ -34,7 +34,7 @@ export function Login({ initialError }: { initialError: string }) {
       <div className="auth-shell">
         <aside className="auth-hero">
           <div className="brand">
-            <img src="/app-icon.svg" alt="" />
+            <img src="/app-icon.svg?v=2" alt="" />
             PackGuard
           </div>
           <svg viewBox="0 0 360 208" fill="none" aria-hidden="true">
@@ -48,7 +48,7 @@ export function Login({ initialError }: { initialError: string }) {
               strokeWidth="4"
               strokeLinecap="round"
             />
-            <path d="M31 105h298" stroke="#79ffd4" strokeWidth="3" strokeLinecap="round" />
+            <path d="M31 105h298" stroke="#8dd4ff" strokeWidth="3" strokeLinecap="round" />
           </svg>
           <h2>
             Quét mã để quay.
@@ -58,7 +58,7 @@ export function Login({ initialError }: { initialError: string }) {
         </aside>
         <section className="auth-panel">
           <div className="brand auth-mobile-brand">
-            <img src="/app-icon.svg" alt="" />
+            <img src="/app-icon.svg?v=2" alt="" />
             PackGuard
           </div>
           <h1>{register ? 'Tạo shop' : 'Đăng nhập'}</h1>

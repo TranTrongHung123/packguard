@@ -15,15 +15,15 @@ export function ScannerPanel({ enabled, locked, allowed, onAllowed, result, erro
     }
     onAllowed(codes); setValidation('Đã áp dụng danh sách demo.')
   }
-  return <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm">
+  return <section className="rounded-2xl border border-rule bg-surface p-5 text-sm">
     <h2 className="font-semibold">Bộ quét mã vận đơn</h2>
     <p className="my-3" role="status">{!enabled ? 'Bộ quét đang dừng' : error || labels[result.status]}</p>
     {enabled && result.code && <p className="break-all font-mono font-semibold">{result.code}</p>}
     <label className="mt-4 block" htmlFor="demo-codes">{readOnly ? 'Danh sách vận đơn của shop' : 'Danh sách hợp lệ · dữ liệu demo'}</label>
-    <textarea id="demo-codes" className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-mono" rows={3} value={readOnly ? allowed.join('\n') : draft} readOnly={readOnly} disabled={locked} onChange={(event) => setDraft(event.target.value)} />
+    <textarea id="demo-codes" className="mt-2 w-full rounded-lg border border-stroke p-3 font-mono" rows={3} value={readOnly ? allowed.join('\n') : draft} readOnly={readOnly} disabled={locked} onChange={(event) => setDraft(event.target.value)} />
     {!readOnly && <Button variant="outline" className="mt-2 w-full" disabled={locked} onClick={apply}>Áp dụng danh sách</Button>}
     <p role="status" className="mt-2 text-xs">{validation}</p>
-    <p className="mt-3 text-xs leading-5 text-slate-600">Chỉ nhận mã khớp chính xác danh sách. Đưa trọn một mã vào vùng quét và giữ rõ nét đến khi có tín hiệu bắt đầu quay. Thay danh sách khi camera đã dừng.</p>
-    {!readOnly && <a className="mt-3 inline-block text-emerald-800 underline" href="/demo-barcodes.html" target="_blank" rel="noreferrer">Mở / in nhãn demo A, B, C</a>}
+    <p className="mt-3 text-xs leading-5 text-muted">Chỉ nhận mã khớp chính xác danh sách. Đưa trọn một mã vào vùng quét và giữ rõ nét đến khi có tín hiệu bắt đầu quay. Thay danh sách khi camera đã dừng.</p>
+    {!readOnly && <a className="mt-3 inline-block text-success underline" href="/demo-barcodes.html" target="_blank" rel="noreferrer">Mở / in nhãn demo A, B, C</a>}
   </section>
 }

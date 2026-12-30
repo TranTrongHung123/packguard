@@ -1,3 +1,4 @@
+import { DialogClose } from '../../components/dialog-close'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { formatDate, formatDuration, syncLabels } from './presentation'
@@ -85,9 +86,7 @@ export function VideoDialog({
     <dialog ref={dialog} className="player-dialog" onClose={onClose} aria-label={`Video ${video.code}`}>
       <div className="card-header-row">
         <h2>Video đóng hàng</h2>
-        <Button variant="outline" size="sm" onClick={() => dialog.current?.close()}>
-          Đóng
-        </Button>
+        <DialogClose close={() => dialog.current?.close()} />
       </div>
       {children}
       <dl className="video-details">

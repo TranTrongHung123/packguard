@@ -4,7 +4,15 @@ import { manageAccount, validPassword } from './account-api'
 import { PasswordField } from './password-field'
 import { Button } from '../../components/ui/button'
 
-export function PasswordForm({ required = false, onDone }: { required?: boolean; onDone?: () => void }) {
+export function PasswordForm({
+  required = false,
+  onDone,
+  embedded = false,
+}: {
+  embedded?: boolean
+  required?: boolean
+  onDone?: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
@@ -32,7 +40,7 @@ export function PasswordForm({ required = false, onDone }: { required?: boolean;
       const { error } = await backend().auth.signInWithPassword({ email: session.user.email, password })
       if (error) throw new Error('Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.')
       setIsError(false)
-      setMessage('Đã cập nhật mật khẩu mới thành công.')
+      setMessage('Đã đổi mật khẩu.')
       onDone?.()
     } catch (error) {
       setIsError(true)
@@ -43,8 +51,8 @@ export function PasswordForm({ required = false, onDone }: { required?: boolean;
   }
   const Heading = required ? 'h1' : 'h2'
   return (
-    <section className={required ? 'auth-card' : 'panel space-y-4'}>
-      <div>
+    <section className={embedded ? 'embedded-password' : required ? 'auth-card' : 'panel space-y-4'}>
+      <div className={embedded ? 'sr-only' : undefined}>
         <Heading className={required ? 'text-xl font-semibold' : ''}>Đổi mật khẩu</Heading>
       </div>
       <form
@@ -68,14 +76,7 @@ export function PasswordForm({ required = false, onDone }: { required?: boolean;
           disabled={busy}
         />
         {message && (
-          <p
-            role={isError ? 'alert' : 'status'}
-            className={`rounded-xl border p-3 text-sm ${
-              isError
-                ? 'border-red-200 bg-red-50 text-red-800'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
-            }`}
-          >
+          <p role={isError ? 'alert' : 'status'} className={isError ? 'auth-alert' : 'success-note'}>
             {message}
           </p>
         )}

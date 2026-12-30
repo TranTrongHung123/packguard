@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Button } from './ui/button'
 
 export function Pagination({
@@ -11,14 +12,17 @@ export function Pagination({
   setPage: (page: number) => void
   size?: number
 }) {
+  const nav = useRef<HTMLElement>(null)
   const pages = Math.ceil(total / size)
   if (pages <= 1 && !page) return null
   function go(next: number) {
     setPage(next)
-    window.scrollTo(0, 0)
+    const region = nav.current?.closest('[data-scroll-region]')
+    if (region) region.scrollTo(0, 0)
+    else window.scrollTo(0, 0)
   }
   return (
-    <nav className="pagination" aria-label="Phân trang">
+    <nav ref={nav} className="pagination" aria-label="Phân trang">
       <Button variant="outline" size="sm" disabled={!page} onClick={() => go(page - 1)}>
         Trang trước
       </Button>
@@ -53,10 +57,20 @@ export function StatusFilters({
   )
 }
 
-export function SearchField({ value, update }: { value: string; update: (value: string) => void }) {
+export function SearchField({
+  value,
+  update,
+  label = 'Tìm mã vận đơn',
+  maxLength = 80,
+}: {
+  value: string
+  update: (value: string) => void
+  label?: string
+  maxLength?: number
+}) {
+  const input = useRef<HTMLInputElement>(null)
   return (
-    <label className="field code-search">
-      <span className="sr-only">Tìm theo mã vận đơn</span>
+    <div className="field code-search">
       <svg
         width="20"
         height="20"
@@ -70,14 +84,70 @@ export function SearchField({ value, update }: { value: string; update: (value: 
         <path d="m15 15 6 6" />
       </svg>
       <input
+        ref={input}
         type="search"
-        maxLength={80}
+        maxLength={maxLength}
         autoCapitalize="none"
         autoCorrect="off"
-        placeholder="Tìm theo mã vận đơn"
+        aria-label={label}
+        placeholder={label}
         value={value}
         onChange={(event) => update(event.target.value)}
       />
-    </label>
+      {value && (
+        <button
+          type="button"
+          className="clear-search"
+          aria-label="Xóa tìm kiếm"
+          onClick={() => {
+            update('')
+            input.current?.focus()
+          }}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M6 18 18 6" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function RefreshButton({ disabled, reload }: { disabled: boolean; reload: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled}
+      onClick={reload}
+      className="refresh-list"
+      aria-label="Làm mới"
+      title="Làm mới"
+    >
+      <svg
+        width="19"
+        height="19"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 14-2l1 4M19 15a8 8 0 0 1-14 2l-1-4" />
+      </svg>
+      <span>Làm mới</span>
+    </Button>
   )
 }

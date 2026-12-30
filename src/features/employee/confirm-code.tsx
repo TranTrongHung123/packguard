@@ -60,7 +60,7 @@ export function ConfirmCode({
 
   return (
     <section className="new-shipment" aria-label="Xác nhận vận đơn">
-      <p>Mã mới · Kiểm tra đúng nhãn vận chuyển</p>
+      <p>Mã mới · Đối chiếu với nhãn vận đơn</p>
       <strong>{code}</strong>
       {failure && <p role="alert">{failure}</p>}
       <div className="flex flex-wrap gap-2">
