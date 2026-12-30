@@ -1,43 +1,109 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui/button'
+import { Pagination, SearchField, StatusFilters } from '../../components/list-tools'
+import type { Shipment } from '../../lib/supabase'
 import { useProfile } from '../auth/auth-context'
 import { useShipments } from './use-shipments'
 
-const pageSize = 12
+const labels: Record<string, string> = { pending: 'Chờ đóng', completed: 'Đã đóng', interrupted: 'Gián đoạn' }
+
+export function ShipmentList({
+  rows,
+  error,
+  loading,
+  reload,
+}: {
+  rows: Shipment[] | null
+  error: string
+  loading: boolean
+  reload: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [page, setPage] = useState(0)
+  const matches = (rows ?? []).filter((row) =>
+    row.tracking_code.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const filtered = matches.filter((row) => status === 'all' || row.status === status)
+  const current = Math.min(page, Math.max(0, Math.ceil(filtered.length / 12) - 1))
+  const options = [
+    { key: 'all', label: 'Tất cả', count: matches.length },
+    ...Object.entries(labels).map(([key, label]) => ({
+      key,
+      label,
+      count: matches.filter((row) => row.status === key).length,
+    })),
+  ]
+  return (
+    <>
+      <section className="panel list-panel" aria-label="Danh sách vận đơn của shop">
+        <div className="search-bar">
+          <SearchField
+            value={query}
+            update={(value) => {
+              setQuery(value)
+              setPage(0)
+            }}
+          />
+          <Button variant="outline" size="sm" disabled={loading} onClick={reload}>
+            Làm mới
+          </Button>
+        </div>
+        <StatusFilters
+          options={options}
+          current={status}
+          choose={(key) => {
+            setStatus(key)
+            setPage(0)
+          }}
+        />
+        {error && (
+          <p className="auth-alert" role="alert">
+            {error}
+          </p>
+        )}
+        {loading && (
+          <p className="empty-state" role="status">
+            Đang tải danh sách…
+          </p>
+        )}
+        {!loading && !error && !filtered.length && (
+          <p className="empty-state">
+            {query || status !== 'all'
+              ? 'Không có mã phù hợp.'
+              : 'Chưa có vận đơn. Nhân viên có thể quét và xác nhận mã mới ngay khi đóng hàng.'}
+          </p>
+        )}
+        {!loading && (
+          <ul className="divide-y divide-slate-100">
+            {filtered.slice(current * 12, (current + 1) * 12).map((row) => (
+              <li key={row.id} className="shipment-row">
+                <strong>{row.tracking_code}</strong>
+                <span className={`status-pill ${row.status}`}>{labels[row.status]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pagination total={filtered.length} page={current} setPage={setPage} />
+      </section>
+      <p className="footnote">Video chỉ lưu trên điện thoại sẽ cập nhật trạng thái đơn sau khi đồng bộ.</p>
+    </>
+  )
+}
 
 export function EmployeeShipmentsPage() {
   const profile = useProfile()
-  const { rows, error, loading, reload } = useShipments(profile.shop_id)
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(0)
-  const filtered = (rows ?? []).filter((row) => row.tracking_code.toLowerCase().includes(query.trim().toLowerCase()))
-  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
-  const currentPage = Math.min(page, lastPage)
-
-  return <main className="workspace">
-    <div className="page-title-bar">
-      <div><h1>Mã vận đơn</h1><p className="subtitle">Danh sách shop đã chuẩn bị cho ca đóng hàng.</p></div>
-      <Button variant="secondary" size="sm" disabled={loading} onClick={reload}>Làm mới</Button>
-    </div>
-    <section className="panel mt-5 space-y-4" aria-label="Danh sách vận đơn của shop">
-      <label className="field">Tìm mã vận đơn<input value={query} maxLength={80} placeholder="Nhập mã cần kiểm tra…" onChange={(event) => { setQuery(event.target.value); setPage(0) }} /></label>
-      <p className="text-sm text-slate-600" role="status">{loading ? 'Đang tải danh sách…' : `${filtered.length} mã vận đơn`}</p>
-      {error && <p className="text-sm text-red-800" role="alert">{error}</p>}
-      {!loading && !error && !filtered.length && <p className="py-6 text-center text-sm text-slate-500">{query ? 'Không có mã khớp tìm kiếm.' : 'Shop chưa thêm mã vận đơn.'}</p>}
-      <ul className="divide-y divide-slate-100">
-        {filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <span className="break-all font-mono text-sm font-semibold text-slate-900">{row.tracking_code}</span>
-          <span className={`status-pill ${row.status === 'completed' ? 'badge-emerald' : 'badge-amber'}`}>{row.status === 'completed' ? 'Đã xử lý' : row.status === 'interrupted' ? 'Phiên gián đoạn' : 'Chờ xử lý'}</span>
-        </li>)}
-      </ul>
-      {lastPage > 0 && <nav aria-label="Phân trang mã vận đơn" className="flex items-center justify-between gap-2">
-        <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Trang trước</Button>
-        <span className="text-xs text-slate-600">{currentPage + 1} / {lastPage + 1}</span>
-        <Button variant="outline" size="sm" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>Trang sau</Button>
-      </nav>}
-    </section>
-    <p className="mt-4 text-xs leading-5 text-slate-500">Trạng thái theo dữ liệu đã gửi lên hệ thống; phiên chỉ lưu trên điện thoại có thể chưa cập nhật ở đây. Nhờ chủ shop thêm mã nếu chưa có trong danh sách.</p>
-    <Button asChild className="mt-5"><Link to="/camera">Đến màn hình đóng hàng</Link></Button>
-  </main>
+  const shipments = useShipments(profile.shop_id)
+  return (
+    <main className="workspace">
+      <div className="page-title-bar">
+        <h1>Mã vận đơn</h1>
+        <Button asChild size="sm">
+          <Link to="/camera">Đóng hàng</Link>
+        </Button>
+      </div>
+      <ShipmentList {...shipments} />
+    </main>
+  )
 }

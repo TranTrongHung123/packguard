@@ -4,35 +4,12 @@ import { Button } from '../../components/ui/button'
 import { loginEmail } from './account-api'
 import { RegistrationForm } from './registration-form'
 
-function EyeIcon({ open }: { open: boolean }) {
-  return open ? (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  ) : (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94" />
-      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" />
-      <line x1="2" y1="2" x2="22" y2="22" />
-    </svg>
-  )
-}
-
-function ShieldCheckIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-      <path d="m9 12 2 2 4-4" />
-    </svg>
-  )
-}
+import { PasswordField } from './password-field'
 
 export function Login({ initialError }: { initialError: string }) {
   const [error, setError] = useState(initialError)
   const [busy, setBusy] = useState(false)
   const [register, setRegister] = useState(false)
-  const [showPass, setShowPass] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,85 +30,49 @@ export function Login({ initialError }: { initialError: string }) {
   }
 
   return (
-    <div className="auth-page">
-      <main className="auth-shell">
+    <main className="auth-page">
+      <div className="auth-shell">
         <aside className="auth-hero">
-          <div className="flex items-center gap-2.5">
-            <span className="brand-mark brand-mark-light">P</span>
-            <span className="text-lg font-bold tracking-tight text-white">PackGuard</span>
+          <div className="brand">
+            <img src="/app-icon.svg" alt="" />
+            PackGuard
           </div>
-
-          <div className="auth-hero-body">
-            <span className="auth-hero-pill">
-              <ShieldCheckIcon />
-              <span>Hệ thống bằng chứng đóng gói</span>
-            </span>
-            <h2>Tự động ghi hình & đối soát đơn hàng theo mã vận đơn</h2>
-            <p>
-              Quét mã tự động quay cho nhân viên tại bàn đóng gói, lưu trữ đám mây và tra cứu tức thì cho chủ shop.
-            </p>
-          </div>
-
-          <ul className="auth-hero-features">
-            <li>Quét mã tự động chuyển phiên quay</li>
-            <li>Lưu trữ & đồng bộ video gốc an toàn</li>
-            <li>Tra cứu & tải video đối soát nhanh chóng</li>
-          </ul>
+          <svg viewBox="0 0 360 208" fill="none" aria-hidden="true">
+            <path d="m180 20 89 44v86l-89 44-89-44V64z" fill="#3b79f2" stroke="#aecaff" strokeWidth="2" />
+            <path d="m91 64 89 45 89-45-89-44z" fill="#a5c7ff" />
+            <path d="M180 109v85l89-44V64z" fill="#1747bf" />
+            <path d="m128 46 90 44v28l15-7V82l-90-44z" fill="#fff" opacity=".86" />
+            <path
+              d="M72 34H44v30m244-30h28v30M44 145v30h28m244-30v30h-28"
+              stroke="#e1ecff"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <path d="M31 105h298" stroke="#79ffd4" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+          <h2>
+            Quét mã để quay.
+            <br />
+            Tìm mã để xem lại.
+          </h2>
         </aside>
-
         <section className="auth-panel">
-          <div className="auth-mobile-brand">
-            <span className="brand-mark">P</span>
-            <div>
-              <strong className="block text-base font-bold text-slate-900">PackGuard</strong>
-              <span className="text-xs text-slate-500">Quản lý video đóng gói đơn hàng</span>
-            </div>
+          <div className="brand auth-mobile-brand">
+            <img src="/app-icon.svg" alt="" />
+            PackGuard
           </div>
-
-          <div className="auth-tabs" role="tablist" aria-label="Chế độ xác thực">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!register}
-              className={`auth-tab ${!register ? 'active' : ''}`}
-              disabled={busy}
-              onClick={() => {
-                setRegister(false)
-                setError('')
-              }}
-            >
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={register}
-              className={`auth-tab ${register ? 'active' : ''}`}
-              disabled={busy}
-              onClick={() => {
-                setRegister(true)
-                setError('')
-              }}
-            >
-              Tạo shop mới
-            </button>
-          </div>
-
-          <div className="auth-header">
-            <h1>{register ? 'Tạo tài khoản Chủ shop' : 'Chào mừng quay lại'}</h1>
-            <p>
-              {register
-                ? 'Khởi tạo cửa hàng của bạn để bắt đầu quản lý nhân viên và video.'
-                : 'Đăng nhập bằng tài khoản Chủ shop hoặc Nhân viên đóng hàng.'}
-            </p>
-          </div>
-
+          <h1>{register ? 'Tạo shop' : 'Đăng nhập'}</h1>
           {register ? (
             <RegistrationForm onBack={() => setRegister(false)} />
           ) : (
-            <form onSubmit={(event) => { void submit(event) }} className="auth-form">
+            <form
+              onSubmit={(event) => {
+                void submit(event)
+              }}
+              className="auth-form"
+            >
               <label className="field">
-                <span>Tên đăng nhập</span>
+                Tên đăng nhập
                 <input
                   name="login"
                   autoComplete="username"
@@ -139,44 +80,20 @@ export function Login({ initialError }: { initialError: string }) {
                   autoCorrect="off"
                   required
                   disabled={busy}
-                  placeholder="Nhập tên đăng nhập của bạn"
+                  placeholder="Tên đăng nhập hoặc email"
                 />
               </label>
-
-              <label className="field">
-                <span>Mật khẩu</span>
-                <div className="password-input-wrap">
-                  <input
-                    name="password"
-                    type={showPass ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    disabled={busy}
-                    placeholder="Nhập mật khẩu"
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPass((v) => !v)}
-                    aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  >
-                    <EyeIcon open={showPass} />
-                  </button>
-                </div>
-              </label>
-
+              <PasswordField disabled={busy} />
               {error && (
                 <p role="alert" className="auth-alert">
                   {error}
                 </p>
               )}
-
               <Button className="w-full" disabled={busy}>
                 {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
               </Button>
-
               <p className="auth-switch-hint">
-                Chưa có cửa hàng trên PackGuard?{' '}
+                Chưa có shop?{' '}
                 <button
                   type="button"
                   className="auth-text-link"
@@ -192,7 +109,7 @@ export function Login({ initialError }: { initialError: string }) {
             </form>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </main>
   )
 }

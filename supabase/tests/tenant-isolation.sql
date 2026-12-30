@@ -21,7 +21,20 @@ select public.prepare_video('20000000-0000-4000-8000-000000000002','TEST-B','202
 insert into storage.objects(bucket_id,name,metadata) values ('packing-videos',
  '10000000-0000-4000-8000-000000000002/00000000-0000-4000-8000-000000000002/20000000-0000-4000-8000-000000000002.mp4',
  '{"size":10,"mimetype":"video/mp4"}');
+-- Owner bulk import must ignore duplicates without resetting progress.
+insert into public.shipments(shop_id, tracking_code) values
+ ('10000000-0000-4000-8000-000000000002','TEST-B'),
+ ('10000000-0000-4000-8000-000000000002','TEST-IMPORT')
+ on conflict (shop_id, tracking_code) do nothing returning id;
 do $$ begin
+ if (select count(*) from public.shipments where tracking_code='TEST-B' and status='completed') <> 1
+   or (select count(*) from public.shipments where tracking_code='TEST-IMPORT' and status='pending') <> 1 then
+   raise exception 'Import changed a previous shipment or failed to add a new code';
+ end if;
+ begin
+   perform public.confirm_shipment('TEST-OWNER');
+   raise exception 'Owner used employee confirmation';
+ exception when insufficient_privilege then null; end;
  if not public.confirm_video('20000000-0000-4000-8000-000000000002') then raise exception 'Own confirmation failed'; end if;
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","session_id":"30000000-0000-4000-8000-000000000001","role":"authenticated","user_metadata":{"shop_id":"10000000-0000-4000-8000-000000000002","role":"owner"}}',true);
@@ -54,6 +67,16 @@ select public.prepare_video('20000000-0000-4000-8000-000000000001','TEST-A','202
 do $$ begin
  if (select count(*) from public.videos) <> 1 then raise exception 'Retry duplicates'; end if;
  if public.confirm_video('20000000-0000-4000-8000-000000000001') then raise exception 'Confirmed missing file'; end if;
+ if public.confirm_shipment('TEST-A') is distinct from 'completed' then raise exception 'Completed shipment changed'; end if;
+ if public.confirm_shipment('TEST-B') is distinct from 'pending' then raise exception 'Failed to add same code in own shop'; end if;
+ perform public.confirm_shipment('TEST-B');
+ if (select count(*) from public.shipments where tracking_code='TEST-B' and shop_id='10000000-0000-4000-8000-000000000001') <> 1 then
+   raise exception 'Duplicate or wrong shop';
+ end if;
+ begin
+   perform public.confirm_shipment('INVALID CODE');
+   raise exception 'Accepted malformed shipment';
+ exception when invalid_parameter_value then null; end;
  begin
    insert into public.shipments(shop_id,tracking_code) values ('10000000-0000-4000-8000-000000000001','UNAUTHORIZED');
    raise exception 'Employee imported shipments';
@@ -80,6 +103,17 @@ select public.set_employee_active('00000000-0000-4000-8000-000000000003',false);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000003","session_id":"30000000-0000-4000-8000-000000000003","role":"authenticated"}',true);
 do $$ begin
  if exists(select 1 from public.videos) or exists(select 1 from storage.objects where bucket_id='packing-videos') then raise exception 'Inactive member access'; end if;
+ begin
+   perform public.confirm_shipment('TEST-LOCKED');
+   raise exception 'Locked employee created shipment';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+ if has_function_privilege('anon','public.confirm_shipment(text)','execute')
+    or has_function_privilege('anon','private.confirm_shipment(text)','execute') then
+   raise exception 'Anonymous shipment confirmation';
+ end if;
 end $$;
 set local role anon;
 do $$ begin
@@ -93,4 +127,4 @@ do $$ begin
  exception when insufficient_privilege then null; end;
 end $$;
 rollback;
-select 'PASS: tenant isolation, membership, grants, immutable originals, retry, cloud confirmation' as result;
+select 'PASS: shipment confirmation, tenant isolation, membership, grants, immutable originals, retry, cloud confirmation' as result;

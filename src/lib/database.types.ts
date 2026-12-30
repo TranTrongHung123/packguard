@@ -223,6 +223,7 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
       }
+      confirm_shipment: { Args: { p_code: string }; Returns: string }
       confirm_video: { Args: { p_id: string }; Returns: boolean }
       prepare_video: {
         Args: {

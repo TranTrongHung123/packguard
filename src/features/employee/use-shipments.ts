@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { backend, type Shipment } from '../../lib/supabase'
 
-/** The camera and the read-only shipment page use the same shop-scoped list. */
+/** The camera and both shipment pages use the same shop-scoped list. */
 export function useShipments(shopId: string) {
   const [rows, setRows] = useState<Shipment[] | null>(null)
   const [error, setError] = useState('')
@@ -16,7 +16,7 @@ export function useShipments(shopId: string) {
       const result: Shipment[] = []
       for (let from = 0; ; from += 500) {
         const { data, error } = await backend().from('shipments').select('*')
-          .eq('shop_id', shopId).order('id').range(from, from + 499)
+          .eq('shop_id', shopId).order('created_at', { ascending: false }).order('id').range(from, from + 499)
         if (error) throw error
         if (cancelled) return
         result.push(...data)

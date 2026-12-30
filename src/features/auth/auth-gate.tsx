@@ -45,8 +45,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', refresh)
     return () => { mounted = false; generation++; subscription.unsubscribe(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [revision])
-  if (!supabase) return <main className="auth-card"><h1>Cần cấu hình Supabase</h1><p>Kiểm tra VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY trong môi trường chạy ứng dụng.</p></main>
-  if (state.loading) return <main className="auth-loading" role="status"><span className="brand-mark">P</span><p>Đang tải PackGuard…</p></main>
+  if (!supabase) return <main className="auth-card"><h1>Chưa thể kết nối</h1><p>Vui lòng liên hệ người quản trị để kiểm tra cấu hình ứng dụng.</p></main>
+  if (state.loading) return <main className="auth-loading" role="status"><img width="44" height="44" src="/app-icon.svg" alt="PackGuard" /><p>Đang tải PackGuard…</p></main>
   if (state.profile) return <AuthContext.Provider value={state.profile}>{children}</AuthContext.Provider>
   if (state.signedIn) return <main className="auth-card"><p role="alert" className="text-sm text-red-700">{state.error}</p><div className="flex gap-2"><Button className="flex-1" onClick={() => setRevision((n) => n + 1)}>Thử lại</Button><Button className="flex-1" variant="dangerOutline" onClick={() => { void backend().auth.signOut({ scope: 'local' }) }}>Đăng xuất</Button></div></main>
   return <Login initialError={state.error} />

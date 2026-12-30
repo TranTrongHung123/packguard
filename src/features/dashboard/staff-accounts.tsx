@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { backend, type Profile } from '../../lib/supabase'
 import { useProfile } from '../auth/auth-context'
 import { manageAccount } from '../auth/account-api'
+import { PasswordField } from '../auth/password-field'
 import { Button } from '../../components/ui/button'
 
 function RefreshIcon({ spinning = false }: { spinning?: boolean }) {
@@ -43,6 +44,7 @@ export function StaffAccounts() {
           .from('profiles')
           .select('*')
           .eq('shop_id', profile.shop_id)
+          .eq('role', 'employee')
           .order('employee_code')
           .range(start, start + 499)
         if (error) throw error
@@ -50,7 +52,7 @@ export function StaffAccounts() {
         if (data.length < 500) break
       }
       if (!cancelled) {
-        setMembers(rows)
+        setMembers(rows.filter((row) => row.role === 'employee'))
         setLoading(false)
       }
     }
@@ -66,23 +68,13 @@ export function StaffAccounts() {
     }
   }, [profile.shop_id, revision])
 
-  const staffOnly = useMemo(() => members.filter((m) => m.role === 'employee'), [members])
-  const stats = useMemo(() => {
-    return {
-      totalMembers: members.length,
-      totalStaff: staffOnly.length,
-      activeStaff: staffOnly.filter((m) => m.active).length,
-      lockedStaff: staffOnly.filter((m) => !m.active).length,
-    }
-  }, [members, staffOnly])
-
+  const [adding, setAdding] = useState(false)
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return members
     return members.filter(
       (m) =>
-        m.employee_code.toLowerCase().includes(q) ||
-        (m.username && m.username.toLowerCase().includes(q)),
+        m.employee_code.toLowerCase().includes(q) || (m.username && m.username.toLowerCase().includes(q)),
     )
   }, [members, search])
 
@@ -101,6 +93,8 @@ export function StaffAccounts() {
         password: String(form.get('password')),
       })
       element.reset()
+      setAdding(false)
+      setSearch('')
       setIsError(false)
       setMessage(`Đã tạo tài khoản ${result.username} thành công. Nhân viên có thể đăng nhập ngay.`)
     } catch (error) {
@@ -149,6 +143,11 @@ export function StaffAccounts() {
   }
 
   async function toggle(member: Profile) {
+    if (
+      member.active &&
+      !window.confirm(`Khóa tài khoản ${member.employee_code}? Nhân viên sẽ mất quyền truy cập shop.`)
+    )
+      return
     setBusy(true)
     setMessage('')
     setIsError(false)
@@ -174,109 +173,99 @@ export function StaffAccounts() {
   return (
     <main className="workspace">
       <div className="page-title-bar">
-        <div>
-          <h1>Quản lý nhân viên</h1>
-          <p className="subtitle">
-            Cấp tài khoản đóng hàng, phân quyền hoạt động và đặt lại mật khẩu cho nhân viên.
-          </p>
-        </div>
+        <h1>Nhân viên</h1>
+        <Button
+          size="sm"
+          aria-expanded={adding}
+          disabled={busy}
+          onClick={() => {
+            setAdding(!adding)
+            setMessage('')
+            setTarget(null)
+          }}
+        >
+          {adding ? 'Đóng' : '+ Thêm nhân viên'}
+        </Button>
       </div>
-
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span className="stat-label">Tổng nhân viên</span>
-          <strong className="stat-value">{stats.totalStaff}</strong>
-        </div>
-        <div className="stat-card stat-card-emerald">
-          <span className="stat-label">Đang hoạt động</span>
-          <strong className="stat-value text-emerald-800">{stats.activeStaff}</strong>
-        </div>
-        <div className="stat-card stat-card-red">
-          <span className="stat-label">Đang khóa</span>
-          <strong className="stat-value text-red-700">{stats.lockedStaff}</strong>
-        </div>
-        <div className="stat-card">
-          <span className="stat-label">Tổng tài khoản shop</span>
-          <strong className="stat-value">{stats.totalMembers}</strong>
-        </div>
-      </div>
-
       {message && (
         <div
-          role="status"
-          className={`mt-4 rounded-xl border p-3.5 text-sm ${
-            isError ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+          role={isError ? 'alert' : 'status'}
+          className={`mb-4 rounded-xl border p-3.5 text-sm ${
+            isError
+              ? 'border-red-200 bg-red-50 text-red-800'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-900'
           }`}
         >
           {message}
         </div>
       )}
 
-      <div className="owner-split-layout mt-5">
-        <section className="panel space-y-4">
-          <div>
-            <h2>Thêm nhân viên mới</h2>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600">
-              Tạo tài khoản để nhân viên đăng nhập và quét mã đóng hàng trên điện thoại.
-            </p>
-          </div>
-          <form className="space-y-3.5" onSubmit={(e) => { void create(e) }}>
-            <label className="field">
-              <span>Mã nhân viên</span>
-              <input
-                name="employeeCode"
-                maxLength={40}
-                pattern="[A-Za-z0-9_\-]+"
-                required
-                disabled={busy}
-                placeholder="Ví dụ: NV01"
-              />
-            </label>
-            <label className="field">
-              <span>Tên đăng nhập</span>
-              <input
-                name="username"
-                minLength={4}
-                maxLength={40}
-                autoCapitalize="none"
-                autoCorrect="off"
-                autoComplete="off"
-                required
-                disabled={busy}
-                placeholder="Ví dụ: shop.nv01"
-              />
-            </label>
-            <label className="field">
-              <span>Mật khẩu đăng nhập</span>
-              <input
-                name="password"
-                type="password"
-                maxLength={72}
-                autoComplete="new-password"
-                required
-                disabled={busy}
+      <div className="space-y-4">
+        {adding && (
+          <section className="panel space-y-4">
+            <div>
+              <h2>Thêm nhân viên mới</h2>
+              <p className="mt-1 text-xs sm:text-sm text-slate-600">
+                Tạo tài khoản để nhân viên đăng nhập và quét mã đóng hàng trên điện thoại.
+              </p>
+            </div>
+            <form
+              className="space-y-3.5"
+              onSubmit={(e) => {
+                void create(e)
+              }}
+            >
+              <label className="field">
+                <span>Mã nhân viên</span>
+                <input
+                  name="employeeCode"
+                  maxLength={40}
+                  pattern="[A-Za-z0-9_\-]+"
+                  required
+                  disabled={busy}
+                  placeholder="Ví dụ NV01"
+                />
+              </label>
+              <label className="field">
+                <span>Tên đăng nhập</span>
+                <input
+                  name="username"
+                  minLength={4}
+                  maxLength={40}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  required
+                  disabled={busy}
+                  placeholder="Ví dụ shop.nv01"
+                />
+              </label>
+              <PasswordField
+                newPassword
+                title="Mật khẩu đăng nhập"
                 placeholder="Nhập mật khẩu cho nhân viên"
+                disabled={busy}
               />
-            </label>
-            <Button className="w-full" disabled={busy}>
-              {busy ? 'Đang tạo tài khoản…' : 'Cấp tài khoản nhân viên'}
-            </Button>
-          </form>
-        </section>
+              <Button className="w-full" disabled={busy}>
+                {busy ? 'Đang tạo tài khoản…' : 'Cấp tài khoản nhân viên'}
+              </Button>
+            </form>
+          </section>
+        )}
 
         <section className="panel space-y-4">
           <div className="card-header-row">
             <div>
-              <h2>Danh sách tài khoản ({filteredMembers.length})</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Quản lý trạng thái hoạt động và mật khẩu của thành viên.
-              </p>
+              <h2>Danh sách nhân viên ({filteredMembers.length})</h2>
             </div>
             <Button
               variant="secondary"
               size="sm"
               disabled={busy || loading}
-              onClick={() => setRevision((n) => n + 1)}
+              onClick={() => {
+                setMessage('')
+                setRevision((n) => n + 1)
+              }}
             >
               <RefreshIcon spinning={loading} />
               <span>Làm mới</span>
@@ -288,7 +277,7 @@ export function StaffAccounts() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo mã nhân viên hoặc tên đăng nhập…"
+              placeholder="Tìm mã hoặc tên đăng nhập"
               maxLength={60}
             />
           </label>
@@ -299,10 +288,14 @@ export function StaffAccounts() {
             </p>
           ) : filteredMembers.length === 0 ? (
             <div className="empty-state">
-              <p className="font-medium text-slate-700">Không tìm thấy tài khoản phù hợp.</p>
+              <p className="font-medium text-slate-700">
+                {search
+                  ? 'Không tìm thấy nhân viên phù hợp.'
+                  : 'Chưa có nhân viên. Thêm tài khoản để bắt đầu đóng hàng.'}
+              </p>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-100 wrap-anywhere">
               {filteredMembers.map((member) => {
                 const isResetting = target?.id === member.id
                 return (
@@ -316,16 +309,14 @@ export function StaffAccounts() {
                               @{member.username}
                             </span>
                           )}
-                          {member.role === 'owner' ? (
-                            <span className="status-pill badge-emerald">Chủ shop</span>
-                          ) : member.active ? (
+                          {member.active ? (
                             <span className="status-pill badge-emerald">Hoạt động</span>
                           ) : (
                             <span className="status-pill badge-red">Đã khóa</span>
                           )}
                         </div>
                         <p className="text-xs text-slate-500">
-                          Tham gia: {new Date(member.created_at).toLocaleDateString('vi-VN')}
+                          Tham gia {new Date(member.created_at).toLocaleDateString('vi-VN')}
                         </p>
                       </div>
 
@@ -336,16 +327,19 @@ export function StaffAccounts() {
                             variant={member.active ? 'dangerOutline' : 'secondary'}
                             size="sm"
                             className="flex-1 sm:flex-none"
-                            onClick={() => { void toggle(member) }}
+                            onClick={() => {
+                              void toggle(member)
+                            }}
                           >
-                            {member.active ? 'Khóa tài khoản' : 'Mở quyền'}
+                            {member.active ? 'Khóa tài khoản' : 'Mở khóa'}
                           </Button>
                           <Button
                             disabled={busy}
-                            variant={isResetting ? 'outline' : 'warning'}
+                            variant="outline"
                             size="sm"
                             className="flex-1 sm:flex-none"
                             onClick={() => {
+                              setAdding(false)
                               setTarget(isResetting ? null : member)
                               setMessage('')
                             }}
@@ -359,7 +353,9 @@ export function StaffAccounts() {
                     {isResetting && (
                       <form
                         className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5"
-                        onSubmit={(e) => { void reset(e) }}
+                        onSubmit={(e) => {
+                          void reset(e)
+                        }}
                       >
                         <div>
                           <h3 className="text-sm font-semibold text-amber-950">
@@ -370,29 +366,18 @@ export function StaffAccounts() {
                           </p>
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <label className="field">
-                            <span>Mật khẩu Chủ shop hiện tại</span>
-                            <input
-                              name="currentPassword"
-                              type="password"
-                              autoComplete="current-password"
-                              required
-                              disabled={busy}
-                              placeholder="Xác nhận mật khẩu của bạn"
-                            />
-                          </label>
-                          <label className="field">
-                            <span>Mật khẩu mới cho {member.employee_code}</span>
-                            <input
-                              name="password"
-                              type="password"
-                              maxLength={72}
-                              autoComplete="new-password"
-                              required
-                              disabled={busy}
-                              placeholder="Nhập mật khẩu mới"
-                            />
-                          </label>
+                          <PasswordField
+                            current
+                            title="Mật khẩu của bạn"
+                            placeholder="Nhập mật khẩu hiện tại"
+                            disabled={busy}
+                          />
+                          <PasswordField
+                            newPassword
+                            title={`Mật khẩu mới cho ${member.employee_code}`}
+                            placeholder="Nhập mật khẩu mới"
+                            disabled={busy}
+                          />
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" disabled={busy}>

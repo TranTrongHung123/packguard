@@ -15,7 +15,7 @@ export function SyncPanel({ profile, visible = true, compact = false }: { profil
     const store = new LocalVideoStore(undefined, { shopId: profile.shop_id, userId: profile.id, employeeCode: profile.employee_code })
     const queue = new SyncQueue(store, cloud)
     let mounted = true
-    const report = () => { if (mounted) setError('Không đọc/cập nhật được hàng đợi. Kiểm tra dung lượng thiết bị; không xóa dữ liệu trình duyệt.') }
+    const report = () => { if (mounted) setError('Không đọc/cập nhật được hàng đợi. Kiểm tra dung lượng thiết bị. Không xóa dữ liệu trình duyệt.') }
     const run = () => { if (navigator.onLine && !document.hidden) void queue.run().catch(report) }
     const subscription = liveQuery(() => store.list()).subscribe({ next: (rows) => { setVideos(rows); run() }, error: report })
     const online = () => { void store.retryErrors().then(run).catch(report) }
@@ -34,22 +34,23 @@ export function SyncPanel({ profile, visible = true, compact = false }: { profil
   const hasError = Boolean(error) || count('error') > 0
   const hasPendingOrUploading = count('pending') > 0 || count('uploading') > 0
 
-  if (!hasError && ((!visible && !compact) || videos.length === 0)) {
+  if ((!visible && !compact) || (!hasError && videos.length === 0)) {
     return null
   }
 
   // Keep this component/queue mounted across routes; only its presentation changes.
+  if (compact && !hasError && !hasPendingOrUploading) return null
   if (compact) return <section className="sync-panel sync-panel-compact" aria-label="Trạng thái đồng bộ">
-    <p className="text-xs text-slate-600" role="status">{count('synced')} đã đồng bộ · {count('pending') + count('uploading')} chờ / đang tải{hasError && ' · Cần kiểm tra đồng bộ'}</p>
-    {hasError && <p className="w-full text-xs text-red-800" role="alert">{error || 'Video chưa đồng bộ vẫn được giữ trên máy. Hệ thống sẽ thử lại; xem chi tiết tại mục Video sau khi dừng camera.'}</p>}
+    <p className="text-xs text-slate-600" role="status">{hasError ? 'Cần kiểm tra đồng bộ' : `${count('pending') + count('uploading')} video trên máy chưa đồng bộ xong`}</p>
+    {hasError && <p className="w-full text-xs text-red-800" role="alert">{error || 'Mở mục Video để thử lại sau khi dừng camera.'}</p>}
   </section>
 
   return (
     <section className="sync-panel" aria-label="Hàng đợi đồng bộ">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <strong className="text-sm font-semibold text-emerald-950">Video trên thiết bị</strong>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+          <strong className="text-sm font-semibold text-slate-950">Video trên thiết bị</strong>
+          <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
             {videos.length} video
           </span>
         </div>
@@ -57,14 +58,14 @@ export function SyncPanel({ profile, visible = true, compact = false }: { profil
           Chờ: <strong>{count('pending')}</strong> · Đang tải: <strong>{count('uploading')}</strong> · Đã đồng bộ: <strong>{count('synced')}</strong> · Lỗi: <strong className={count('error') > 0 ? 'text-red-700' : ''}>{count('error')}</strong>
         </p>
       </div>
-      {(hasPendingOrUploading || hasError) && (
+      {hasError && (
         <Button variant="secondary" size="sm" className="shrink-0 bg-white" onClick={() => setRetry((n) => n + 1)}>
           Thử đồng bộ lại
         </Button>
       )}
       {hasError && (
         <p role="alert" className="w-full text-xs sm:text-sm text-red-800">
-          {error || 'Một số video chưa đồng bộ. File cục bộ được giữ lại; hệ thống sẽ thử lại khi có mạng.'}
+          {error || 'Một số video chưa đồng bộ. Video vẫn còn trên thiết bị. Hệ thống sẽ thử lại khi có mạng.'}
         </p>
       )}
     </section>

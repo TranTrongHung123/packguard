@@ -1,30 +1,39 @@
-.app-shell { max-width: 1160px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
-.brand-mark { display: grid; place-items: center; width: 32px; height: 36px; background: #065f46; color: white; border-radius: 7px 7px 13px 7px; font-size: 21px; }
-.camera-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
-.packing-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
-.packing-layout > * { min-width: 0; }
-.camera-tools summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #334155; }
-.camera-tools summary:focus-visible { outline: 2px solid #059669; outline-offset: 5px; border-radius: 2px; }
-.sync-panel.sync-panel-compact { padding: 8px 14px; background: #f8fafc; border-color: #e2e8f0; }
-.step-label { font-size: 10px; font-weight: 700; letter-spacing: .15em; color: #065f46; }
-.status-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 100px; padding: 6px 9px; font-size: 11px; font-weight: 600; color: #475569; background: #f1f5f9; }
-.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.status-badge.ready { color: #065f46; background: #d1fae5; }
-.status-badge.starting { color: #92400e; background: #fef3c7; }
-.status-badge.error { color: #991b1b; background: #fee2e2; }
-.camera-stage { position: relative; aspect-ratio: 4 / 3; background: #101b1b; overflow: hidden; isolation: isolate; }
+.capture-grid { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(336px,1fr); gap: 20px; align-items: start; }
+.capture-grid > * { min-width: 0; }
+.camera-stage { position: relative; overflow: hidden; isolation: isolate; background: #0d1c34; border-radius: 18px; width: 100%; aspect-ratio: 4/3; max-height: 72dvh; }
 .camera-video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.camera-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 24px; text-align: center; background: #101b1b; }
-.empty-icon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid #354443; border-radius: 18px; color: #a7c8bc; }
-.empty-icon svg { width: 30px; height: 30px; }
+.camera-empty { position: absolute; inset: 0; display: grid; justify-items: center; align-content: center; gap: 14px; background: radial-gradient(ellipse at center, #203961, #0d1c34); color: #dbeafe; font-size: 14px; }
+.camera-empty svg { width: 48px; height: 48px; padding: 9px; color: #c3dbff; border: 1px solid #53719b; border-radius: 15px; }
+.station-controls, .station-panel, .recording-panel, .camera-tools, .new-shipment { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.station-controls .camera-tools { gap: 8px; }
+.camera-tools details.panel { padding: 0 16px; margin: 0; border-radius: 13px; }
+.camera-tools details[open] { padding-bottom: 15px; }
+.camera-tools summary { cursor: pointer; font-size: 14px; font-weight: 600; padding-block: 14px; }
+.camera-tools summary::marker { color: #577092; }
+.refresh-codes { text-align: center; font-size: 13px; }
+.station-panel { overflow-anchor: none; }
+.rec-heading, .rec-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rec-state.idle { color: #07674c; }
+.rec-state.error { color: #9f1212; }
+.rec-state span { font-weight: 700; color: #be123c; background: #ffe8ea; font-size: 12px; border-radius: 6px; padding: 5px 7px; }
+.rec-heading time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 21px; }
+.current-shipment strong, .new-shipment strong { display: block; font-size: clamp(18px, 5vw, 24px); letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; }
+.current-shipment p, .scan-guide, .rec-notice { font-size: 13px; color: #53647c; line-height: 1.5; }
+.current-shipment p { margin-top: 4px; }
+.rec-notice { font-weight: 600; color: #214da0; }
+.recording-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.recording-actions button { padding-inline: 10px; flex: 1 0 auto; }
+.new-shipment { border-radius: 12px; background: #fff7e4; color: #813e0e; font-size: 14px; padding: 12px; gap: 6px; border: 1px solid #f2d7a9; }
+.new-shipment button { flex: 1 0 auto; padding-inline: 10px; }
+.new-shipment [role=alert] { color: #991b1b; }
 .scan-overlay { position: absolute; inset: 0; pointer-events: none; }
 .image-bounds { position: absolute; overflow: hidden; }
-.scan-region { position: absolute; border: 2px solid #6ee7b7; border-radius: 4px; }
-.scan-move { position: absolute; inset: 0; width: 100%; height: 100%; background: rgb(16 185 129 / .06); cursor: move; }
+.scan-region { position: absolute; border: 2px solid #70e3ff; border-radius: 4px; }
+.scan-move { position: absolute; inset: 0; width: 100%; height: 100%; background: rgb(37 99 235 / .06); cursor: move; }
 .scan-move, .scan-handle { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .scan-move:focus-visible, .scan-handle:focus-visible { outline: 3px solid white; outline-offset: -4px; }
 .scan-handle { position: absolute; width: min(44px, 45%); height: min(44px, 45%); background: transparent; border: 0; }
-.scan-handle::after { content: ''; position: absolute; width: 12px; height: 12px; border: 2px solid white; border-radius: 3px; background: #047857; }
+.scan-handle::after { content: ''; position: absolute; width: 12px; height: 12px; border: 2px solid white; border-radius: 3px; background: #1d4ed8; }
 .nw { top: -2px; left: -2px; cursor: nwse-resize; }
 .ne { top: -2px; right: -2px; cursor: nesw-resize; }
 .sw { bottom: -2px; left: -2px; cursor: nesw-resize; }
@@ -33,8 +42,28 @@
 .ne::after { top: 0; right: 0; }
 .sw::after { bottom: 0; left: 0; }
 .se::after { bottom: 0; right: 0; }
-@media (max-width: 850px) { .camera-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
-@media (max-width: 480px) { .app-shell { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); } .camera-stage { aspect-ratio: 3 / 4; } }
-@media (orientation: landscape) and (max-height: 600px) { .camera-stage { aspect-ratio: 16 / 9; } }
-@media (max-width: 850px) { .packing-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
-@media (max-width: 480px) { .packing-workspace .camera-stage { aspect-ratio: 4 / 3; } }
+
+@media (max-width: 800px) {
+  .capture-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .camera-stage { height: 30vh; height: clamp(120px, 30dvh, 340px); }
+  .focus-mode .camera-stage { height: clamp(145px, 44dvh, 480px); }
+  .focus-mode .checking-code .camera-stage { height: clamp(100px, 100dvh - 480px, 44dvh); }
+  .focus-mode .has-recovery .camera-stage { height: 88px; }
+  .station-panel, .recording-panel { gap: 9px; }
+}
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 550px) {
+  .capture-grid { grid-template-columns: minmax(0,1.2fr) minmax(284px,1fr); gap: 12px; }
+  .focus-mode .capture-grid .camera-stage { height: 90dvh; max-height: 90dvh; position: sticky; top: 10px; }
+  .station-panel { padding: 12px; }
+  .station-panel, .recording-panel { gap: 6px; }
+  .current-shipment strong { font-size: 18px; }
+  .recording-actions button { font-size: 13px; padding-inline: 6px; }
+  .new-shipment { padding: 8px; font-size: 13px; }
+  .new-shipment button { font-size: 13px; padding-inline: 6px; }
+}
+@media (max-width: 375px) {
+  .station-panel { padding: 12px; }
+  .recording-actions button, .new-shipment button { font-size: 13px; padding-inline: 6px; }
+  .rec-heading time { font-size: 17px; }
+  .rec-state { font-size: 15px; }
+}

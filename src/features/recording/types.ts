@@ -43,6 +43,7 @@ export interface RecordingState {
   code: string | null
   startedAt: number | null
   message: string
+  notice?: string
   videos: SavedVideo[]
   recovery: SavedVideo[]
   gaps: GapMeasurement[]
