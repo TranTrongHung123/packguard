@@ -24,7 +24,7 @@ const badgeStyles: Record<string, string> = {
   error: 'badge-red',
 }
 
-const pageSize = 30
+const pageSize = 12
 
 function formatDuration(durationMs: number): string {
   const totalSeconds = Math.max(0, Math.round(durationMs / 1000))

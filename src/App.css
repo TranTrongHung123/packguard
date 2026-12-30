@@ -1,6 +1,11 @@
 .app-shell { max-width: 1160px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .brand-mark { display: grid; place-items: center; width: 32px; height: 36px; background: #065f46; color: white; border-radius: 7px 7px 13px 7px; font-size: 21px; }
 .camera-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.packing-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.packing-layout > * { min-width: 0; }
+.camera-tools summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #334155; }
+.camera-tools summary:focus-visible { outline: 2px solid #059669; outline-offset: 5px; border-radius: 2px; }
+.sync-panel.sync-panel-compact { padding: 8px 14px; background: #f8fafc; border-color: #e2e8f0; }
 .step-label { font-size: 10px; font-weight: 700; letter-spacing: .15em; color: #065f46; }
 .status-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 100px; padding: 6px 9px; font-size: 11px; font-weight: 600; color: #475569; background: #f1f5f9; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -31,3 +36,5 @@
 @media (max-width: 850px) { .camera-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 @media (max-width: 480px) { .app-shell { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); } .camera-stage { aspect-ratio: 3 / 4; } }
 @media (orientation: landscape) and (max-height: 600px) { .camera-stage { aspect-ratio: 16 / 9; } }
+@media (max-width: 850px) { .packing-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 480px) { .packing-workspace .camera-stage { aspect-ratio: 4 / 3; } }

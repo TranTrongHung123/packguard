@@ -15,6 +15,8 @@ npm run build
 ```
 
 - `/camera`: tải danh sách mã của shop, mở camera sau, quét A → B → C, kết thúc và lưu phiên cuối. Mã hiện tại/đã hoàn thành không tự tạo phiên mới. Có nhập tay, dừng sự cố và thao tác quay lại có chủ đích.
+- Giao diện nhân viên chia thành **Đóng hàng / Mã vận đơn / Video / Tài khoản**. `/shipments` cho nhân viên chỉ xem danh sách shop đã chuẩn bị; `/videos` xem và tải video của tài khoản trên thiết bị này, 12 video/trang. Hàng đợi đồng bộ tiếp tục chạy khi đổi mục.
+- Màn hình đóng hàng giữ camera, trạng thái quét, phiên hiện tại và thao tác kết thúc/sự cố. Nhập tay/quay lại, âm thanh/vùng quét và hướng dẫn nằm trong các mục thu gọn. Video chưa lưu được luôn hiện tại màn hình quay để tải cứu dữ liệu; phải dừng camera và xử lý video khôi phục trước khi dùng điều hướng sang mục khác.
 - `/dashboard`: chủ shop tìm theo mã vận đơn, xem tất cả phiên qua phân trang, phát/tải bản gốc bằng signed URL.
 - Màn hình đăng nhập có **Tạo shop**; tài khoản mới dùng tên đăng nhập, không cần SMTP. Tài khoản email cũ vẫn đăng nhập được.
 - `/shop`: chủ shop nhập mã vận đơn, cấp tài khoản với mật khẩu tạm, cấp lại mật khẩu và khóa/mở nhân viên. Nhân viên bắt buộc đổi mật khẩu tạm trước khi truy cập dữ liệu.

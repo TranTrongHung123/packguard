@@ -11,6 +11,8 @@ import './application.css'
 const EmployeePage = lazy(() =>
   import('./features/employee-page').then((m) => ({ default: m.EmployeePage })),
 )
+const EmployeeShipmentsPage = lazy(() => import('./features/employee/shipments-page').then((m) => ({ default: m.EmployeeShipmentsPage })))
+const EmployeeVideosPage = lazy(() => import('./features/employee/videos-page').then((m) => ({ default: m.EmployeeVideosPage })))
 const Dashboard = lazy(() =>
   import('./features/dashboard/dashboard').then((m) => ({ default: m.Dashboard })),
 )
@@ -111,6 +113,8 @@ function AuthenticatedApp() {
       ]
     : [
         { to: '/camera', label: 'Đóng hàng', icon: <CameraNavIcon /> },
+        { to: '/shipments', label: 'Mã vận đơn', icon: <BarcodeIcon /> },
+        { to: '/videos', label: 'Video', icon: <VideoIcon /> },
         { to: '/account', label: 'Tài khoản', icon: <UserCircleIcon /> },
       ]
 
@@ -190,7 +194,7 @@ function AuthenticatedApp() {
         </div>
       )}
 
-      {!owner && <SyncPanel profile={profile} visible={location.pathname === '/camera'} />}
+      {!owner && <SyncPanel profile={profile} visible={location.pathname === '/videos'} compact={location.pathname === '/camera'} />}
 
       <Suspense
         fallback={
@@ -212,8 +216,9 @@ function AuthenticatedApp() {
           />
           <Route
             path="/shipments"
-            element={owner ? <ShopSettings /> : <Navigate to="/camera" replace />}
+            element={owner ? <ShopSettings /> : <EmployeeShipmentsPage />}
           />
+          <Route path="/videos" element={!owner ? <EmployeeVideosPage /> : <Navigate to="/dashboard" replace />} />
           <Route
             path="/staff"
             element={owner ? <StaffAccounts /> : <Navigate to="/camera" replace />}

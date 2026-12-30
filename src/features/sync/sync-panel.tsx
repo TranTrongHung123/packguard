@@ -7,7 +7,7 @@ import { cloud } from './supabase-cloud'
 import { Button } from '../../components/ui/button'
 import type { SavedVideo } from '../recording/types'
 
-export function SyncPanel({ profile, visible = true }: { profile: Profile; visible?: boolean }) {
+export function SyncPanel({ profile, visible = true, compact = false }: { profile: Profile; visible?: boolean; compact?: boolean }) {
   const [videos, setVideos] = useState<SavedVideo[]>([])
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -34,9 +34,15 @@ export function SyncPanel({ profile, visible = true }: { profile: Profile; visib
   const hasError = Boolean(error) || count('error') > 0
   const hasPendingOrUploading = count('pending') > 0 || count('uploading') > 0
 
-  if (!hasError && (!visible || videos.length === 0)) {
+  if (!hasError && ((!visible && !compact) || videos.length === 0)) {
     return null
   }
+
+  // Keep this component/queue mounted across routes; only its presentation changes.
+  if (compact) return <section className="sync-panel sync-panel-compact" aria-label="Trạng thái đồng bộ">
+    <p className="text-xs text-slate-600" role="status">{count('synced')} đã đồng bộ · {count('pending') + count('uploading')} chờ / đang tải{hasError && ' · Cần kiểm tra đồng bộ'}</p>
+    {hasError && <p className="w-full text-xs text-red-800" role="alert">{error || 'Video chưa đồng bộ vẫn được giữ trên máy. Hệ thống sẽ thử lại; xem chi tiết tại mục Video sau khi dừng camera.'}</p>}
+  </section>
 
   return (
     <section className="sync-panel" aria-label="Hàng đợi đồng bộ">

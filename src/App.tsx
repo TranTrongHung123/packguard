@@ -5,10 +5,11 @@ import { ScanOverlay } from './features/camera/scan-overlay'
 import { defaultRegion } from './features/camera/scan-region'
 import type { RecordingIdentity } from './features/recording/types'
 import { useScanner } from './features/scanner/use-scanner'
-import { ScannerPanel } from './features/scanner/scanner-panel'
+import { ScannerStatus } from './features/scanner/scanner-status'
 import { useRecording } from './features/recording/use-recording'
 import { RecordingPanel } from './features/recording/recording-panel'
-import { VideoList } from './features/recording/video-list'
+import { RecoveryVideos } from './features/recording/video-list'
+import { CameraTools } from './features/camera/camera-tools'
 import './App.css'
 
 const statusLabels = { idle: 'Chưa mở camera', starting: 'Đang khởi tạo', ready: 'Sẵn sàng quét', error: 'Lỗi camera' }
@@ -21,23 +22,20 @@ export default function CameraPage({ allowed, completed, identity, onBusy }: { a
   const { videoRef, status, message, requestPending, start, stop, setBeforeRelease } = useCamera()
   const [region, setRegion] = useState(defaultRegion)
   const active = status === 'starting' || status === 'ready'
-  const [manualCode, setManualCode] = useState('')
   const recording = useRecording(videoRef, status === 'ready', allowed, identity, completed)
   const { beforeRelease } = recording
   useEffect(() => { setBeforeRelease(beforeRelease) }, [setBeforeRelease, beforeRelease])
   const scannerEnabled = status === 'ready' && ['idle', 'recording'].includes(recording.state.status)
   const scanner = useScanner(videoRef, scannerEnabled, region, allowed, recording.accept)
   const recordingBusy = ['starting', 'recording', 'switching', 'saving'].includes(recording.state.status)
-  useEffect(() => { onBusy(active || recordingBusy || recording.state.recovery.length > 0); return () => onBusy(false) }, [active, recordingBusy, recording.state.recovery.length, onBusy])
+  useEffect(() => { onBusy(active || requestPending || recordingBusy || recording.state.recovery.length > 0); return () => onBusy(false) }, [active, requestPending, recordingBusy, recording.state.recovery.length, onBusy])
   const startCamera = () => { recording.unlockAudio(); start() }
   const stopCamera = async () => { await recording.finish(); stop() }
 
   return (
-    <div className="app-shell">
-      <main className="py-5 sm:py-7">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Ghi hình đóng hàng</h1>
-        <p className="mt-1.5 max-w-xl text-sm leading-5 text-slate-600">Cố định điện thoại hướng xuống bàn đóng gói và căn khung xanh vào vị trí đặt nhãn vận chuyển.</p>
-        <div className="camera-layout mt-5">
+      <main className="workspace packing-workspace">
+        <div className="page-title-bar"><div><h1>Đóng hàng</h1><p className="subtitle">Quét mã để tự quay. Đưa mã mới vào để chuyển đơn.</p></div></div>
+        <div className="packing-layout mt-5">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Camera trực tiếp">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><CameraIcon />Khung hình camera</h2>
@@ -53,42 +51,23 @@ export default function CameraPage({ allowed, completed, identity, onBusy }: { a
                     <p className="mt-2 max-w-64 text-sm leading-6 text-slate-400">{status === 'starting' ? 'Vui lòng kiểm tra yêu cầu cấp quyền của Safari.' : 'Hình ảnh trực tiếp sẽ xuất hiện sau khi bạn mở camera.'}</p>
                   </div>}
             </div>
+            <ScannerStatus enabled={scannerEnabled} {...scanner} />
             <div className="p-4 sm:p-5">
               <div className={`mb-4 text-sm leading-6 ${status === 'error' ? 'text-red-800' : 'text-slate-600'}`} role={status === 'error' ? 'alert' : 'status'}>{message}</div>
               {requestPending && !active && <p className="mb-4 text-sm text-amber-800" role="status">Đã hủy mở camera. Hãy trả lời hộp thoại cấp quyền còn mở trước khi thử lại; camera được cấp muộn sẽ được tắt ngay.</p>}
-              <div className="flex flex-col gap-3 min-[400px]:flex-row">
-                <Button className="flex-1" disabled={active || requestPending || recordingBusy} onClick={startCamera}><CameraIcon />BẮT ĐẦU CAMERA</Button>
-                <Button variant="outline" className="flex-1" disabled={!active} onClick={() => { void stopCamera() }}><span aria-hidden="true" className="h-3 w-3 rounded-sm bg-current" />DỪNG CAMERA</Button>
-              </div>
-              <p className="mt-4 text-xs leading-5 text-slate-500">Quét mã hợp lệ để tự quay toàn bộ khung hình. Dừng camera sẽ kết thúc và lưu phiên hiện tại.</p>
-              <RecordingPanel {...recording} employeeCode={identity.employeeCode} />
+              {active
+                ? <Button variant="outline" className="w-full" onClick={() => { void stopCamera() }}><span aria-hidden="true" className="h-3 w-3 rounded-sm bg-current" />DỪNG CAMERA</Button>
+                : <Button className="w-full" disabled={requestPending || recordingBusy} onClick={startCamera}><CameraIcon />BẮT ĐẦU CAMERA</Button>}
+              <p id="region-help" className="mt-3 text-xs leading-5 text-slate-500">Kéo khung xanh hoặc các góc để căn vùng quét. Dừng camera sẽ kết thúc và lưu phiên hiện tại.</p>
             </div>
           </section>
-          <aside className="space-y-5">
-            <ScannerPanel enabled={scannerEnabled} locked={active || requestPending || recordingBusy} allowed={allowed} onAllowed={() => {}} readOnly {...scanner} />
-            <section className="panel space-y-3">
-              <label className="field">Mã vận đơn khi cần nhập tay<input value={manualCode} onChange={(e) => setManualCode(e.target.value.trim())} maxLength={80} /></label>
-              <Button variant="outline" disabled={!scannerEnabled || !allowed.includes(manualCode)} onClick={() => recording.accept(manualCode)}>Xác nhận mã</Button>
-              <Button variant="outline" disabled={recording.state.status !== 'idle' || !allowed.includes(manualCode)} onClick={() => recording.allowRetake(manualCode)}>Cho phép quay lại mã này</Button>
-              <p className="text-xs text-slate-600">Quay lại tạo phiên mới và giữ nguyên video cũ. Sau khi cho phép, quét nhãn hoặc xác nhận mã để bắt đầu.</p>
-            </section>
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <span className="step-label">01 / CHUẨN BỊ</span>
-              <h2 className="mt-3 text-lg font-semibold">Góc nhìn bao quát</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">Cố định điện thoại, hướng camera sau xuống bàn. Đảm bảo sản phẩm, thao tác đóng gói và vị trí đặt nhãn đều nằm trong hình.</p>
-            </section>
-            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 sm:p-6">
-              <span className="step-label">02 / VÙNG QUÉT</span>
-              <h2 className="mt-3 text-lg font-semibold">Căn khung vào nhãn</h2>
-              <p id="region-help" className="mt-2 text-sm leading-6 text-slate-600">Kéo bên trong khung xanh để di chuyển. Kéo một trong bốn góc để đổi kích thước. Với bàn phím, chọn khung hoặc góc rồi dùng phím mũi tên.</p>
-              <Button variant="outline" className="mt-5 w-full bg-white/80" disabled={status !== 'ready'} onClick={() => setRegion({ ...defaultRegion })}>Đặt lại vùng quét</Button>
-              <p className="mt-3 text-xs leading-5 text-slate-600">Vùng quét luôn nằm trong hình ảnh camera. Cấu hình chỉ giữ trong lần mở trang này.</p>
-            </section>
-            <p className="px-1 text-xs leading-5 text-slate-500">Giữ Safari ở phía trước và màn hình luôn mở khi kiểm thử. Nếu camera gián đoạn, hãy bấm bắt đầu để mở lại.</p>
+          <aside className="space-y-3">
+            <RecordingPanel {...recording} employeeCode={identity.employeeCode} />
+            {active && !recording.sound.startsWith('Âm thanh đã bật.') && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><p role="status">{recording.sound}</p><Button variant="outline" size="sm" className="mt-2" onClick={recording.unlockAudio}>Bật âm thanh</Button></div>}
+            <CameraTools allowed={allowed} scannerEnabled={scannerEnabled} cameraReady={status === 'ready'} resetRegion={() => setRegion({ ...defaultRegion })} recording={recording} />
           </aside>
         </div>
-        <VideoList videos={recording.state.videos} recovery={recording.state.recovery} identity={identity} />
+        <RecoveryVideos videos={recording.state.recovery} />
       </main>
-    </div>
   )
 }

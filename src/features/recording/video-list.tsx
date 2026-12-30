@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SavedVideo, RecordingIdentity } from './types'
 import { LocalVideoStore } from './video-store'
+import { Button } from '../../components/ui/button'
 
 const syncLabels = { pending: 'Chờ đồng bộ', uploading: 'Đang đồng bộ', synced: 'ĐÃ ĐỒNG BỘ', error: 'Đồng bộ lỗi · sẽ thử lại' }
 
@@ -20,7 +21,7 @@ function VideoCard({ video, recovery }: { video: SavedVideo; recovery: boolean }
       {recovery ? 'CHƯA LƯU — chỉ còn trong bộ nhớ, tải ngay' : `Đã lưu cục bộ · ${video.syncStatus ? syncLabels[video.syncStatus] : 'PoC cũ · Không tự upload'}`}
       {video.outcome !== 'complete' && ' · Phiên bị gián đoạn / dữ liệu cần kiểm tra'}
     </p>
-    <video ref={playerRef} controls playsInline preload="metadata" className="w-full rounded-lg bg-black" aria-label={`Xem video ${video.code}`} />
+    <video ref={playerRef} controls playsInline preload="none" className="w-full rounded-lg bg-black" aria-label={`Xem video ${video.code}`} />
     <dl className="my-3 grid grid-cols-2 gap-2 text-sm">
       <div><dt>Mã vận đơn</dt><dd className="break-all font-semibold">{video.code}</dd></div>
       <div><dt>Ngày, giờ ghi hình</dt><dd>{new Date(video.startedAt).toLocaleString('vi-VN')}</dd></div>
@@ -30,21 +31,39 @@ function VideoCard({ video, recovery }: { video: SavedVideo; recovery: boolean }
     <a ref={downloadRef} className="inline-block rounded-lg bg-emerald-800 px-4 py-3 text-sm font-semibold text-white" download={`${video.code.replace(/[^A-Za-z0-9_-]/g, '_')}-${video.id}.${extension}`}>Tải video gốc</a>
   </article>
 }
-export function VideoList({ videos, recovery, identity }: { videos: SavedVideo[]; recovery: SavedVideo[]; identity: RecordingIdentity }) {
+export function RecoveryVideos({ videos }: { videos: SavedVideo[] }) {
+  if (!videos.length) return null
+  return <section className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4" aria-label="Video cần khôi phục">
+    <h2 className="mb-2 font-semibold text-red-900">Video chưa lưu được</h2>
+    <p className="mb-4 text-sm text-red-800" role="alert">Tải video ngay hoặc thử lưu lại trước khi rời trang. Dữ liệu này hiện chỉ còn trong bộ nhớ.</p>
+    <div className="grid gap-4 md:grid-cols-2">{videos.map((video) => <VideoCard key={video.id} video={video} recovery />)}</div>
+  </section>
+}
+
+export function VideoList({ identity }: { identity: RecordingIdentity }) {
   const [stored, setStored] = useState<SavedVideo[] | null>(null)
+  const [error, setError] = useState('')
+  const [page, setPage] = useState(0)
   useEffect(() => {
     const store = new LocalVideoStore(undefined, identity)
-    const sub = liveQuery(() => store.list()).subscribe({ next: setStored, error: () => setStored(null) })
+    const sub = liveQuery(() => store.list()).subscribe({ next: (rows) => { setStored(rows); setError('') }, error: () => setError('Không đọc được video trên thiết bị. Không xóa dữ liệu trình duyệt; hãy thử mở lại trang sau khi đã lưu xong phiên quay.') })
     return () => { sub.unsubscribe(); store.close() }
   }, [identity])
-  const rows = stored ?? videos
-  return <section className="mt-8" aria-label="Video đã quay">
-    <h2 className="mb-3 text-xl font-semibold">Video trên thiết bị này</h2>
-    <p className="mb-4 text-sm text-slate-600">Lưu trữ trình duyệt không vĩnh viễn; giữ ứng dụng mở để đồng bộ. Không đóng trang khi đang quay hoặc đang lưu. Video PoC cũ được giữ trong IndexedDB, không tự gán sang tài khoản mới.</p>
-    {!rows.length && !recovery.length && <p className="text-sm text-slate-600">Chưa có video.</p>}
+  const rows = stored ?? []
+  const lastPage = Math.max(0, Math.ceil(rows.length / 12) - 1)
+  const currentPage = Math.min(page, lastPage)
+  return <section className="mt-5" aria-label="Video đã quay">
+    <p className="mb-4 text-sm leading-6 text-slate-600">Video được lưu trên thiết bị trước khi đồng bộ. Giữ ứng dụng mở để tải lên; bộ nhớ trình duyệt không phải nơi lưu trữ vĩnh viễn.</p>
+    {error && <p className="mb-4 text-sm text-red-800" role="alert">{error}</p>}
+    {!error && stored === null && <p className="text-sm text-slate-600" role="status">Đang đọc video trên thiết bị…</p>}
+    {!error && stored !== null && !rows.length && <div className="panel empty-state"><p className="font-medium text-slate-700">Chưa có video trên thiết bị này.</p><p className="mt-2 text-sm text-slate-500">Video sẽ xuất hiện sau khi bạn kết thúc một phiên đóng hàng.</p></div>}
     <div className="grid gap-4 md:grid-cols-2">
-      {recovery.map((video) => <VideoCard key={video.id} video={video} recovery />)}
-      {rows.map((video) => <VideoCard key={video.id} video={video} recovery={false} />)}
+      {rows.slice(currentPage * 12, (currentPage + 1) * 12).map((video) => <VideoCard key={video.id} video={video} recovery={false} />)}
     </div>
+    {lastPage > 0 && <nav className="mt-5 flex items-center justify-between gap-3" aria-label="Phân trang video">
+      <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Trang trước</Button>
+      <span className="text-xs text-slate-600">Trang {currentPage + 1} / {lastPage + 1}</span>
+      <Button variant="outline" size="sm" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>Trang sau</Button>
+    </nav>}
   </section>
 }
