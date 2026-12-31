@@ -1,3 +1,5 @@
+import { NetworkCameraError, openNetworkCamera, type CameraSource } from './network-camera.ts'
+
 export type CameraStatus = 'idle' | 'starting' | 'ready' | 'error'
 export type CameraState = {
   status: CameraStatus
@@ -12,16 +14,21 @@ export const initialCameraState: CameraState = {
 export interface CameraEnvironment {
   isSecureContext: boolean
   mediaDevices?: Pick<MediaDevices, 'getUserMedia' | 'getSupportedConstraints'>
+  openNetwork?: typeof openNetworkCamera
 }
 
-function cameraError(error: unknown): string {
+function cameraError(error: unknown, source: CameraSource): string {
+  if (error instanceof NetworkCameraError) return error.message
+  if (source.type === 'network') return 'Không phát được camera mạng. Kiểm tra kết nối và chọn luồng H.264.'
   const name = error instanceof Error ? error.name : ''
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':
       return 'Quyền camera đang bị chặn. Hãy cho phép PackGuard dùng camera trong cài đặt trang web.'
     case 'NotFoundError': return 'Không tìm thấy camera. Hãy kiểm tra thiết bị rồi thử lại.'
-    case 'OverconstrainedError': return 'Không tìm thấy camera sau phù hợp. Hãy dùng thiết bị có camera sau.'
+    case 'OverconstrainedError': return source.type === 'device'
+      ? 'Không tìm thấy camera đã chọn. Kiểm tra cáp và chọn lại thiết bị.'
+      : 'Không tìm thấy camera sau phù hợp. Hãy dùng thiết bị có camera sau.'
     case 'NotReadableError':
     case 'AbortError': return 'Không thể truy cập camera. Đóng ứng dụng đang dùng camera rồi thử lại.'
     default: return 'Không thể mở camera. Kiểm tra quyền truy cập rồi thử lại.'
@@ -39,14 +46,14 @@ export class CameraController {
   private environment: CameraEnvironment
   private onState: (state: CameraState) => void
   private startupTimeoutMs: number
-  private beforeRelease: () => void
+  private beforeRelease: (lastFrameAt?: number) => void
 
   constructor(
     video: HTMLVideoElement,
     environment: CameraEnvironment,
     onState: (state: CameraState) => void,
     startupTimeoutMs = 15000,
-    beforeRelease = () => {},
+    beforeRelease: (lastFrameAt?: number) => void = () => {},
   ) {
     this.video = video
     this.environment = environment
@@ -65,8 +72,8 @@ export class CameraController {
     this.cleanupListeners.push(() => target.removeEventListener(event, handler))
   }
 
-  private release() {
-    this.beforeRelease()
+  private release(lastFrameAt?: number) {
+    this.beforeRelease(lastFrameAt)
     this.generation++
     this.cleanupListeners.splice(0).forEach((cleanup) => cleanup())
     this.stream?.getTracks().forEach((track) => track.stop())
@@ -75,35 +82,55 @@ export class CameraController {
     this.video.srcObject = null
   }
 
-  private fail(message: string) {
-    this.release()
+  private fail(message: string, lastFrameAt?: number) {
+    this.release(lastFrameAt)
     this.update({ status: 'error', message })
   }
 
-  async start() {
+  async start(source: CameraSource = { type: 'rear' }) {
     if (this.disposed || this.state.requestPending || this.state.status === 'starting' || this.state.status === 'ready') return
     const { mediaDevices } = this.environment
     if (!this.environment.isSecureContext) {
       this.fail('Mở PackGuard bằng liên kết HTTPS để dùng camera.')
       return
     }
-    if (!mediaDevices?.getUserMedia || !mediaDevices.getSupportedConstraints().facingMode) {
-      this.fail('Không truy cập được camera sau. Hãy mở PackGuard bằng trình duyệt khác.')
+    if (source.type !== 'network' && (!mediaDevices?.getUserMedia ||
+      (source.type === 'rear' && !mediaDevices.getSupportedConstraints().facingMode))) {
+      this.fail('Không truy cập được camera. Hãy mở PackGuard bằng trình duyệt khác.')
       return
     }
 
     const generation = ++this.generation
-    this.update({ status: 'starting', requestPending: true, message: 'Cho phép PackGuard dùng camera để quét mã.' })
+    const network = source.type === 'network'
+    this.update({ status: 'starting', requestPending: !network, message: network
+      ? 'Đang kết nối camera mạng…' : 'Cho phép PackGuard dùng camera để quét mã.' })
     try {
       let stream: MediaStream
-      try {
-        stream = await mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { exact: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      if (network) {
+        const connection = new AbortController()
+        const timer = setTimeout(() => {
+          this.fail('Hết thời gian kết nối. Kiểm tra máy tại shop và kênh camera.')
+        }, this.startupTimeoutMs)
+        this.cleanupListeners.push(() => { clearTimeout(timer); connection.abort() })
+        const open = this.environment.openNetwork ?? openNetworkCamera
+        stream = await open(source, connection.signal, () => {
+          if (generation === this.generation) this.interrupt()
         })
-      } finally {
-        // getUserMedia cannot be aborted. Do not stack permission requests.
-        this.update({ requestPending: false })
+        clearTimeout(timer)
+      } else {
+        try {
+          stream = await mediaDevices!.getUserMedia({
+            audio: false,
+            video: {
+              ...(source.type === 'rear' ? { facingMode: { exact: 'environment' } }
+                : source.deviceId ? { deviceId: { exact: source.deviceId } } : {}),
+              width: { ideal: 1920 }, height: { ideal: 1080 },
+            },
+          })
+        } finally {
+          // getUserMedia cannot be aborted. Do not stack permission requests.
+          this.update({ requestPending: false })
+        }
       }
       if (this.disposed || generation !== this.generation) {
         stream.getTracks().forEach((track) => track.stop())
@@ -116,12 +143,13 @@ export class CameraController {
         return
       }
       const facing = track.getSettings().facingMode
-      if (facing && facing !== 'environment') {
+      if (source.type === 'rear' && facing && facing !== 'environment') {
         this.fail('Không mở được camera sau. Hãy kiểm tra camera rồi thử lại.')
         return
       }
       this.listen(track, 'ended', () => this.interrupt())
       this.listen(track, 'mute', () => this.interrupt())
+      if (network) this.watchFrames()
       // track.stop() by a dependent module does not dispatch an ended event.
       const healthTimer = setInterval(() => {
         if (track.readyState === 'ended') this.interrupt()
@@ -142,6 +170,7 @@ export class CameraController {
       this.listen(this.video, 'loadeddata', checkReady)
       this.listen(this.video, 'playing', checkReady)
       this.listen(this.video, 'resize', checkReady)
+      this.listen(track, 'unmute', checkReady)
       this.video.muted = true
       this.video.playsInline = true
       this.video.srcObject = stream
@@ -151,8 +180,32 @@ export class CameraController {
       playResolved = true
       checkReady()
     } catch (error) {
-      if (!this.disposed && generation === this.generation) this.fail(cameraError(error))
+      if (!this.disposed && generation === this.generation) this.fail(cameraError(error, source))
     }
+  }
+
+  // A remote track can stay live while its last frame is frozen.
+  private watchFrames() {
+    let lastFrame = performance.now()
+    let callback: number | undefined
+    if (this.video.requestVideoFrameCallback) {
+      const seen = () => {
+        lastFrame = performance.now()
+        callback = this.video.requestVideoFrameCallback(seen)
+      }
+      seen()
+    } else {
+      this.listen(this.video, 'timeupdate', () => { lastFrame = performance.now() })
+    }
+    const timer = setInterval(() => {
+      if (this.state.status === 'ready' && performance.now() - lastFrame > 5000) {
+        this.fail('Camera mạng ngừng gửi hình. Kiểm tra kết nối rồi mở lại camera.', lastFrame)
+      }
+    }, 1000)
+    this.cleanupListeners.push(() => {
+      clearInterval(timer)
+      if (callback !== undefined) this.video.cancelVideoFrameCallback(callback)
+    })
   }
 
   stop() {
@@ -162,7 +215,7 @@ export class CameraController {
 
   interrupt() {
     if (this.state.status === 'starting' || this.state.status === 'ready') {
-      this.fail('Camera đã dừng. Bấm Bắt đầu camera để mở lại.')
+      this.fail('Camera đã dừng. Kiểm tra kết nối rồi mở lại camera.')
     }
   }
 

@@ -14,6 +14,7 @@ const check: ShipmentCheck = async (code) => {
 
 export function ConfirmCode({
   code,
+  firstSeenAt,
   recording,
   dismiss,
   onConfirmed,
@@ -23,6 +24,7 @@ export function ConfirmCode({
   busy: boolean
   setBusy: (busy: boolean) => void
   code: string
+  firstSeenAt?: number
   recording: ReturnType<typeof useRecording>
   dismiss: () => void
   onConfirmed: (code: string) => void
@@ -45,7 +47,7 @@ export function ConfirmCode({
     }
     setBusy(true)
     setFailure('')
-    const result = await recording.confirmNew(code, check)
+    const result = await recording.confirmNew(code, check, firstSeenAt)
     if (!mounted.current) return
     setBusy(false)
     if (result === 'processed') {

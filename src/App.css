@@ -17,6 +17,36 @@
 }
 .start-symbol { margin-bottom: 14px; width: clamp(62px, 11dvh, 92px); height: auto; }
 .start-content h2 { font-size: clamp(20px, 5vw, 24px); }
+.camera-viewport:has(.camera-source) .camera-stage { visibility: hidden; }
+.camera-source {
+  width: min(100%, 390px); grid-template-columns: minmax(0, 1fr); gap: 14px;
+  border-radius: 20px; padding: clamp(16px, 4vw, 24px); border: 1px solid var(--rule);
+  background: var(--surface); box-shadow: 0 5px 22px #18386208;
+}
+.camera-source :is(.field, details) { width: 100%; text-align: left; }
+.camera-source select {
+  width: 100%; font-size: 16px; font-weight: 400; min-height: 46px; padding: 10px;
+  border: 1px solid var(--input-stroke); border-radius: 11px; background-color: var(--input-bg); color: var(--ink);
+}
+.camera-source summary { color: var(--accent); font-weight: 600; cursor: pointer; padding-block: 4px; }
+.camera-source details p { margin-top: 6px; }
+.camera-source .start-symbol { margin-bottom: 0; }
+.camera-source:not([data-source="rear"]) .start-symbol { display: none; }
+.camera-source .start-button { width: 100%; margin-top: 0; }
+@media (max-height: 570px) {
+  .camera-source .start-symbol, .camera-source[data-source="network"] h2 { display: none; }
+  .camera-source { gap: 7px; padding-block: 8px; }
+  .camera-source .field { gap: 3px; }
+  .employee-workspace .camera-source .field :is(select, input) { min-height: 44px; padding-block: 8px; }
+}
+@media (max-height: 470px) and (min-width: 600px) {
+  .camera-source:not([data-source="rear"]) {
+    width: min(100%, 700px); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px;
+  }
+  .camera-source :is(h2, p, details) { grid-column: 1 / -1; }
+  .camera-source details { grid-row: 3; }
+  .camera-source .start-button { align-self: end; }
+}
 .start-button { width: min(100%, 206px, max(180px, 36dvh)); min-height: 48px; margin-top: 12px; font-size: 15px; }
 .camera-start, .station-controls { align-items: flex-start; }
 .camera-connecting { gap: 10px; font-size: 15px; align-items: center; }

@@ -1,4 +1,5 @@
 import type { SavedVideo } from '../recording/types.ts'
+import { orderVideo } from '../recording/order-video.ts'
 import type { LocalVideoStore } from '../recording/video-store.ts'
 
 export interface CloudPort {
@@ -32,14 +33,17 @@ export class SyncQueue {
       const heartbeat = setInterval(() => {
         void this.store.updateLease(video.id, this.owner, { leaseUntil: Date.now() + 90000 }).then((ok) => { if (!ok) controller.abort() }).catch(() => controller.abort())
       }, 20000)
+      let clip: SavedVideo | undefined
       try {
         if (this.stopped) throw new Error('Đồng bộ đã tạm dừng.')
-        await this.cloud.prepare(video)
-        if (!await this.cloud.confirm(video)) {
+        clip = await orderVideo(video, controller.signal)
+        if (controller.signal.aborted) throw new Error('Đồng bộ đã tạm dừng.')
+        await this.cloud.prepare(clip)
+        if (!await this.cloud.confirm(clip)) {
           if (this.stopped) throw new Error('Đồng bộ đã tạm dừng.')
-          await this.cloud.status(video, 'uploading')
-          await this.cloud.upload(video, controller.signal)
-          if (!await this.cloud.confirm(video)) throw new Error('Cloud chưa xác nhận đủ dữ liệu video.')
+          await this.cloud.status(clip, 'uploading')
+          await this.cloud.upload(clip, controller.signal)
+          if (!await this.cloud.confirm(clip)) throw new Error('Cloud chưa xác nhận đủ dữ liệu video.')
         }
         await this.store.updateLease(video.id, this.owner, { syncStatus: 'synced', syncError: '', leaseUntil: 0, nextRetryAt: 0 })
       } catch (error) {
@@ -48,7 +52,7 @@ export class SyncQueue {
           syncStatus: 'error', syncError: error instanceof Error ? error.message : 'Đồng bộ thất bại.',
           attempts, nextRetryAt: Date.now() + Math.min(300000, 5000 * 2 ** Math.min(attempts, 6)), leaseUntil: 0,
         })
-        if (!this.stopped) await this.cloud.status(video, 'error').catch(() => {})
+        if (!this.stopped && clip) await this.cloud.status(clip, 'error').catch(() => {})
       } finally { clearInterval(heartbeat); this.controller = null }
     }
   }

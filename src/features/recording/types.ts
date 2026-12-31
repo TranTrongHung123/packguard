@@ -5,7 +5,10 @@ export interface SavedVideo {
   startedAt: number
   durationMs: number
   mimeType: string
+  /** Original capture in IndexedDB. Use orderVideo() before playback, download or upload. */
   blob: Blob
+  /** Only a switch triggered by a scan has a tail to exclude. Older records are unchanged. */
+  excludeTailMs?: number
   outcome: 'complete' | 'interrupted' | 'incomplete'
   shopId?: string
   userId?: string

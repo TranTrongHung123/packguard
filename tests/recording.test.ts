@@ -66,7 +66,8 @@ async function setup(store = memoryStore(), customize: (native: TestRecorder, in
   const manager = new RecordingSessionManager(store, factory, (kind) => signals.push(kind), (state) => states.push(state), () => time += 10, identity)
   await manager.initialize()
   manager.configure(demoShipments); manager.attachStream(stream)
-  return { manager, natives, signals, states, track, stream, store, latest: () => states.at(-1)! }
+  const advance = (ms: number) => time += ms
+  return { manager, natives, signals, states, track, stream, store, advance, latest: () => states.at(-1)! }
 }
 
 test('integration: scan A → A → B → B → C, Dexie on fake-indexeddb, final chunks and reload', async () => {
@@ -381,6 +382,52 @@ test('a new shipment needs a server response and only one confirmation can switc
   assert.deepEqual(ctx.signals, ['start', 'switch'])
   await ctx.manager.finish()
   assert.deepEqual((await ctx.store.list()).map(v => v.code), ['SPX001', 'NEW_02'])
+})
+
+test('only a committed scan switch marks the outgoing order, including a delayed confirmation', async () => {
+  const ctx = await setup()
+  await ctx.manager.accept('SPX001')
+  await ctx.manager.accept('SPX001', ctx.advance(1000))
+  await ctx.manager.accept('SPX002', ctx.advance(1000))
+  const seen = ctx.advance(2400)
+  ctx.advance(1500) // Wait for the operator.
+  const delayed = deferred<'pending'>()
+  const check = ctx.manager.confirmNew('NEW', () => delayed.promise, seen)
+  assert.equal(ctx.natives[1].stops, 0)
+  ctx.advance(800) // Wait for the server.
+  delayed.resolve('pending')
+  assert.equal(await check, 'confirmed')
+  await ctx.manager.finish()
+  const [first, second, last] = await ctx.store.list()
+  assert.equal(first.durationMs, 1400)
+  assert.ok(first.excludeTailMs! >= 600)
+  assert.equal(second.durationMs, 1800)
+  assert.ok(second.excludeTailMs! >= 2900)
+  assert.equal(last.excludeTailMs, undefined)
+  assert.deepEqual(ctx.signals, ['start', 'switch', 'switch'])
+})
+
+test('a frozen network feed retains the partial file without counting the watchdog timeout', async () => {
+  const ctx = await setup()
+  await ctx.manager.accept('SPX001')
+  const lastFrame = ctx.advance(2300)
+  ctx.advance(5000)
+  await ctx.manager.interrupt(undefined, lastFrame)
+  const [video] = await ctx.store.list()
+  assert.equal(video.outcome, 'interrupted')
+  assert.equal(video.durationMs, 2300)
+  assert.equal(video.excludeTailMs, undefined)
+  assert.equal(await video.blob.text(), 'final-0')
+})
+
+test('rejected or failed confirmations never remove footage from the current order', async () => {
+  const ctx = await setup()
+  await ctx.manager.accept('SPX001')
+  await ctx.manager.confirmNew('DONE', async () => 'completed', 11)
+  await ctx.manager.confirmNew('ERROR', async () => { throw Error('offline') }, 12)
+  await ctx.manager.finish()
+  const [last] = await ctx.store.list()
+  assert.equal(last.excludeTailMs, undefined)
 })
 
 test('an empty shipment list supports a first confirmation, but never accepts unknown codes automatically', async () => {

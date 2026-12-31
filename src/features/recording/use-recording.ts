@@ -85,11 +85,11 @@ export function useRecording(
     return () => window.removeEventListener('beforeunload', warn)
   }, [cameraReady, state.status, state.recovery.length])
 
-  const accept = useCallback((code: string) => {
-    void managerRef.current?.accept(code)
+  const accept = useCallback((code: string, firstSeenAt?: number) => {
+    void managerRef.current?.accept(code, firstSeenAt)
   }, [])
-  const beforeRelease = useCallback(() => {
-    void managerRef.current?.interrupt()
+  const beforeRelease = useCallback((lastFrameAt?: number) => {
+    void managerRef.current?.interrupt(undefined, lastFrameAt)
   }, [])
   return {
     state,
@@ -97,7 +97,8 @@ export function useRecording(
     soundEnabled: audioState.enabled,
     accept,
     beforeRelease,
-    confirmNew: (code: string, check: ShipmentCheck) => managerRef.current?.confirmNew(code, check),
+    confirmNew: (code: string, check: ShipmentCheck, firstSeenAt?: number) =>
+      managerRef.current?.confirmNew(code, check, firstSeenAt),
     unlockAudio: () => {
       void audioRef.current?.unlock()
     },

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CameraController, type CameraState, type CameraEnvironment } from '../src/features/camera/camera-controller.ts'
+import { localEndpoint, readerEndpoint, type CameraSource } from '../src/features/camera/network-camera.ts'
 
 // API-only test doubles. They never generate images or replace the app camera.
 class TestTrack extends EventTarget {
@@ -238,4 +239,97 @@ test('recording interruption callback runs before camera tracks are released', a
   controller.interrupt()
   assert.equal(called, true)
   assert.equal(item.track.stops, 1)
+})
+
+const network: CameraSource = { type: 'network', endpoint: localEndpoint, key: 'sample' }
+
+test('a USB capture device is requested by exact id without a rear-camera constraint or audio', async () => {
+  const item = streamWith()
+  item.track.facingMode = 'user'
+  let requested: MediaStreamConstraints | undefined
+  const ctx = setup(async (constraints) => { requested = constraints; return item.stream })
+  await ctx.controller.start({ type: 'device', deviceId: 'usb-camera' })
+  assert.equal(ctx.latest().status, 'ready')
+  assert.equal(requested?.audio, false)
+  const video = requested?.video as MediaTrackConstraints
+  assert.deepEqual(video.deviceId, { exact: 'usb-camera' })
+  assert.equal(video.facingMode, undefined)
+  ctx.controller.dispose()
+  assert.equal(item.track.stops, 1)
+})
+
+test('WHEP allows loopback and HTTPS but never RTSP logins, query tokens or HTTP across the LAN', () => {
+  assert.equal(readerEndpoint(localEndpoint).href, localEndpoint)
+  assert.equal(readerEndpoint('https://shop.test:8889/channel/1/whep').pathname, '/channel/1/whep')
+  for (const url of [
+    'http://192.168.1.3/cam/whep', 'http://localhost.example/cam/whep',
+    'rtsp://user:secret@camera.test:554/session', 'https://user:secret@shop.test/cam/whep',
+    'https://shop.test/stream/whep?token=secret', 'https://shop.test/cam/whep#secret',
+    'file:///cam/whep', 'https://example.org/other', 'bad address',
+  ]) assert.throws(() => readerEndpoint(url), (e: Error) => !e.message.includes('secret'))
+})
+
+test('network preview and recorder use the same remote stream without requesting a local camera', async () => {
+  const remote = streamWith()
+  let signal!: AbortSignal
+  let lost!: () => void
+  const context = setup(async () => assert.fail(), {
+    mediaDevices: undefined,
+    openNetwork: async (source, cancel, onLost) => {
+      assert.equal(source.endpoint, network.endpoint)
+      signal = cancel
+      lost = onLost
+      return remote.stream
+    },
+  })
+  await context.controller.start(network)
+  assert.equal(context.latest().status, 'ready')
+  assert.equal(context.video.srcObject, remote.stream)
+  assert.equal(signal.aborted, false)
+  lost()
+  assert.equal(context.latest().status, 'error')
+  assert.equal(remote.track.stops, 1)
+  assert.equal(signal.aborted, true)
+  assert.equal(context.video.srcObject, null)
+  context.controller.dispose()
+})
+
+test('cancelling a pending remote session cannot close or replace a newly opened camera', async () => {
+  const remote = streamWith()
+  const rear = streamWith()
+  const pending = deferred<MediaStream>()
+  let lost!: () => void
+  let signal!: AbortSignal
+  const ctx = setup(async () => rear.stream, {
+    openNetwork: (_source, cancel, onLost) => {
+      lost = onLost
+      signal = cancel
+      return pending.promise
+    },
+  })
+  const opening = ctx.controller.start(network)
+  assert.equal(ctx.latest().requestPending, false)
+  ctx.controller.stop()
+  assert.equal(signal.aborted, true)
+  await ctx.controller.start()
+  lost()
+  pending.resolve(remote.stream)
+  await opening
+  assert.equal(ctx.latest().status, 'ready')
+  assert.equal(ctx.video.srcObject, rear.stream)
+  assert.equal(remote.track.stops, 1)
+  ctx.controller.dispose()
+})
+
+test('a stalled network handshake is aborted and an error never exposes credentials', async () => {
+  const ctx = setup(async () => assert.fail(), {
+    openNetwork: (_source, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('secret')))
+    }),
+  }, 10)
+  await ctx.controller.start(network)
+  assert.equal(ctx.latest().status, 'error')
+  assert.match(ctx.latest().message, /Hết thời gian/)
+  assert.doesNotMatch(ctx.latest().message, /secret/)
+  ctx.controller.dispose()
 })

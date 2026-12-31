@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CameraController, initialCameraState } from './camera-controller'
+import type { CameraSource } from './network-camera'
 
 export function useCamera() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const controllerRef = useRef<CameraController | null>(null)
   const [state, setState] = useState(initialCameraState)
-  const beforeReleaseRef = useRef<() => void>(() => {})
-  const setBeforeRelease = useCallback((callback: () => void) => { beforeReleaseRef.current = callback }, [])
+  const beforeReleaseRef = useRef<(lastFrameAt?: number) => void>(() => {})
+  const setBeforeRelease = useCallback((callback: (lastFrameAt?: number) => void) => { beforeReleaseRef.current = callback }, [])
 
   useEffect(() => {
     const video = videoRef.current
@@ -14,7 +15,7 @@ export function useCamera() {
     const controller = new CameraController(video, {
       isSecureContext: window.isSecureContext,
       mediaDevices: navigator.mediaDevices,
-    }, setState, undefined, () => beforeReleaseRef.current())
+    }, setState, undefined, (lastFrameAt) => beforeReleaseRef.current(lastFrameAt))
     controllerRef.current = controller
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') controller.interrupt()
@@ -32,7 +33,7 @@ export function useCamera() {
 
   return {
     videoRef, ...state, setBeforeRelease,
-    start: () => { void controllerRef.current?.start() },
+    start: (source: CameraSource) => { void controllerRef.current?.start(source) },
     stop: () => controllerRef.current?.stop(),
   }
 }

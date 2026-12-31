@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { orderVideo } from './order-video'
 import { useEmployeeVideos } from '../employee/use-employee-videos'
 import { matchesVideo } from '../employee/recording-links'
 import type { SavedVideo } from './types'
@@ -8,23 +9,46 @@ import { VideoDialog, VideoTable, VideoRow } from './video-browser'
 import { Pagination, SearchField } from '../../components/list-tools'
 
 function LocalVideo({ video, onClose }: { video: SavedVideo; onClose?: () => void }) {
-  const playerRef = useRef<HTMLVideoElement>(null)
-  const downloadRef = useRef<HTMLAnchorElement>(null)
+  const recovering = !onClose
+  const [prepared, setPrepared] = useState<
+    { error: false; url: string; durationMs: number } | { error: true; recoveryUrl?: string }
+  >()
   const [error, setError] = useState(false)
   useEffect(() => {
-    const url = URL.createObjectURL(video.blob)
-    if (playerRef.current) playerRef.current.src = url
-    if (downloadRef.current) downloadRef.current.href = url
-    return () => URL.revokeObjectURL(url)
-  }, [video.blob])
+    const controller = new AbortController()
+    let objectUrl = ''
+    void orderVideo(video, controller.signal).then((clip) => {
+      if (controller.signal.aborted) return
+      objectUrl = URL.createObjectURL(clip.blob)
+      setPrepared({ error: false, url: objectUrl, durationMs: clip.durationMs })
+    }).catch(() => {
+      if (controller.signal.aborted) return
+      // Only an unsaved recording would be lost when closing the tab.
+      if (recovering) objectUrl = URL.createObjectURL(video.blob)
+      setPrepared({ error: true, recoveryUrl: objectUrl || undefined })
+    })
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [video, recovering])
   const extension = video.mimeType.includes('mp4') ? 'mp4' : video.mimeType.includes('webm') ? 'webm' : 'bin'
-  const download = (
+  const filename = `${video.code.replace(/[^A-Za-z0-9_-]/g, '_')}-${video.id}.${extension}`
+  const clip = prepared?.error === false ? prepared : undefined
+  const url = clip?.url
+  const download = prepared?.error ? (
+    prepared.recoveryUrl ? (
+      <>
+        <p role="alert">Chưa tách được video. Bản khôi phục có thể chứa tem đơn sau.</p>
+        <Button asChild>
+          <a href={prepared.recoveryUrl} download={`chua-tach-${filename}`}>Tải bản chưa tách để khôi phục</a>
+        </Button>
+      </>
+    ) : <p className="auth-alert" role="alert">Chưa tách được video. Hãy đóng và mở lại video để thử lại.</p>
+  ) : (
     <Button asChild>
-      <a
-        ref={downloadRef}
-        download={`${video.code.replace(/[^A-Za-z0-9_-]/g, '_')}-${video.id}.${extension}`}
-      >
-        {onClose ? 'Tải video gốc' : 'Tải video khôi phục'}
+      <a href={url} aria-disabled={!url} download={filename}>
+        {!url ? 'Đang chuẩn bị video…' : onClose ? 'Tải video' : 'Tải video khôi phục'}
       </a>
     </Button>
   )
@@ -36,11 +60,15 @@ function LocalVideo({ video, onClose }: { video: SavedVideo; onClose?: () => voi
       </div>
     )
   return (
-    <VideoDialog video={video} onClose={onClose} actions={download}>
-      <video ref={playerRef} controls playsInline preload="metadata" onError={() => setError(true)} />
+    <VideoDialog
+      video={clip ? { ...video, durationMs: clip.durationMs } : video}
+      onClose={onClose}
+      actions={download}
+    >
+      {url && <video src={url} controls playsInline preload="metadata" onError={() => setError(true)} />}
       {error && (
         <p role="alert" className="auth-alert">
-          Chưa phát được video. Hãy tải bản gốc về máy để kiểm tra.
+          Chưa phát được video. Hãy tải video về máy để kiểm tra.
         </p>
       )}
     </VideoDialog>
@@ -105,7 +133,7 @@ export function VideoList({ linkedCode }: { linkedCode?: string }) {
         </VideoTable>
       )}
       <Pagination total={rows.length} page={current} setPage={setPage} />
-      {selected && <LocalVideo video={selected} onClose={() => setSelected(null)} />}
+      {selected && <LocalVideo key={selected.id} video={selected} onClose={() => setSelected(null)} />}
     </section>
   )
 }

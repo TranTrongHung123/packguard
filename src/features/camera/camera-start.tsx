@@ -1,16 +1,77 @@
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
+import { localEndpoint, NetworkCameraError, readerEndpoint, type CameraSource } from './network-camera'
 
 type CameraStartProps = {
-  start: () => void
+  start: (source: CameraSource) => void
+  source: CameraSource['type']
+  changeSource: (source: CameraSource['type']) => void
+  endpoint: string
+  deviceId: string
   loading: boolean
   requestPending: boolean
   error: string
 }
 
-export function CameraStart({ start, loading, requestPending, error }: CameraStartProps) {
+function DevicePicker({ deviceId }: { deviceId: string }) {
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const [selected, setSelected] = useState(deviceId)
+  useEffect(() => {
+    const api = navigator.mediaDevices
+    if (!api?.enumerateDevices) return
+    let active = true
+    const refresh = () => {
+      void api.enumerateDevices().then((list) => {
+        if (active) setDevices(list.filter((item) => item.kind === 'videoinput' && item.deviceId))
+      }).catch(() => {})
+    }
+    refresh()
+    api.addEventListener?.('devicechange', refresh)
+    return () => { active = false; api.removeEventListener?.('devicechange', refresh) }
+  }, [])
+  return (
+    <>
+      <label className="field">Thiết bị
+        <select name="device" value={selected} onChange={(event) => setSelected(event.target.value)}>
+          <option value="">Camera mặc định</option>
+          {selected && !devices.some((device) => device.deviceId === selected) &&
+            <option value={selected}>Camera đã chọn (chưa tìm thấy)</option>}
+          {devices.map((device, index) => (
+            <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>
+          ))}
+        </select>
+      </label>
+      {!devices.length && <p className="hint">Mở camera để cấp quyền. Sau khi dừng, bạn có thể chọn thiết bị khác.</p>}
+    </>
+  )
+}
+
+export function CameraStart({
+  start, source, changeSource, endpoint, deviceId, loading, requestPending, error,
+}: CameraStartProps) {
+  const [invalid, setInvalid] = useState('')
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (loading || requestPending) return
+    const data = new FormData(event.currentTarget)
+    if (source === 'network') {
+      try {
+        const url = readerEndpoint(String(data.get('endpoint')))
+        const key = String(data.get('readerKey')).trim()
+        if (!key && url.href === localEndpoint) {
+          setInvalid('Nhập mã kết nối hiển thị trên máy tại shop.')
+          return
+        }
+        start({ type: 'network', endpoint: url.href, key })
+      } catch (error) {
+        setInvalid(error instanceof NetworkCameraError ? error.message : 'Kiểm tra lại địa chỉ kết nối.')
+      }
+    } else if (source === 'device') start({ type: 'device', deviceId: String(data.get('device') || '') })
+    else start({ type: 'rear' })
+  }
   return (
     <div className="camera-start">
-      <div className="start-content">
+      <form className="start-content camera-source" data-source={source} onSubmit={submit} autoComplete="off">
         <svg
           className="start-symbol"
           viewBox="0 0 88 88"
@@ -35,13 +96,46 @@ export function CameraStart({ start, loading, requestPending, error }: CameraSta
           />
         </svg>
         <h2>{error ? 'Camera chưa sẵn sàng' : 'Quét mã để quay'}</h2>
-        {error && (
+        <label className="field">Nguồn hình
+          <select
+            disabled={requestPending}
+            value={source}
+            onChange={(event) => {
+              setInvalid('')
+              changeSource(event.target.value as CameraSource['type'])
+            }}
+          >
+            <option value="rear">Camera sau</option>
+            <option value="device">Webcam / USB</option>
+            <option value="network">Camera IP / đầu ghi</option>
+          </select>
+        </label>
+        {source === 'device' && <DevicePicker deviceId={deviceId} />}
+        {source === 'network' && (
+          <>
+            <label className="field">Liên kết WHEP
+              <input name="endpoint" type="url" required defaultValue={endpoint}
+                spellCheck={false} autoCapitalize="none" onChange={() => setInvalid('')} />
+            </label>
+            <label className="field">Mã kết nối
+              <input name="readerKey" type="password" autoComplete="off" placeholder="Mã trên máy tại shop"
+                onChange={() => setInvalid('')} />
+            </label>
+            <details className="hint">
+              <summary>Cách kết nối camera có sẵn</summary>
+              <p>Xin địa chỉ RTSP của camera hoặc kênh đầu ghi từ người quản lý. Chọn luồng H.264.</p>
+              <p>Trên máy Windows cùng mạng với camera, chạy <code>npm run camera</code> trong thư mục PackGuard. Nhập địa chỉ RTSP và tài khoản chỉ xem trên máy đó.</p>
+              <p>Dùng liên kết và mã vừa tạo. Địa chỉ 127.0.0.1 chỉ dùng trên chính máy đó. Điện thoại cần liên kết HTTPS riêng của máy tại shop.</p>
+            </details>
+          </>
+        )}
+        {(invalid || error) && (
           <p className="auth-alert" role="alert">
-            {error}
+            {invalid || error}
           </p>
         )}
         {requestPending && <p role="status">Hãy trả lời yêu cầu cấp quyền camera trước khi thử lại.</p>}
-        <Button className="start-button" disabled={requestPending || loading} onClick={start}>
+        <Button type="submit" className="start-button" disabled={requestPending || loading}>
           <svg
             viewBox="0 0 24 24"
             width="22"
@@ -55,9 +149,9 @@ export function CameraStart({ start, loading, requestPending, error }: CameraSta
             <rect x="2" y="5" width="14" height="14" rx="3" />
             <path d="m16 10 6-4v12l-6-4z" />
           </svg>
-          Bắt đầu camera
+          {source === 'network' ? 'Kết nối camera' : 'Bắt đầu camera'}
         </Button>
-      </div>
+      </form>
     </div>
   )
 }

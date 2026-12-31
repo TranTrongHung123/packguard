@@ -234,7 +234,7 @@ function CloudPlayer({ row, onClose }: { row: SessionRow; onClose: () => void })
           {download && (
             <Button asChild>
               <a href={download} referrerPolicy="no-referrer">
-                Tải video gốc
+                Tải video
               </a>
             </Button>
           )}

@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { containRect, previewSize, type ScanRegion } from './scan-region'
 import { ScanOverlay } from './scan-overlay'
 import type { CameraStatus } from './camera-controller'
+import type { CameraSource } from './network-camera'
 
 interface PreviewProps {
   videoRef: RefObject<HTMLVideoElement | null>
   status: CameraStatus
+  source: CameraSource['type']
   problem: boolean
   region: ScanRegion
   onChange: (region: ScanRegion) => void
@@ -18,6 +20,7 @@ interface PreviewProps {
 export function CameraPreview({
   videoRef,
   status,
+  source,
   problem,
   region,
   onChange,
@@ -63,7 +66,8 @@ export function CameraPreview({
           autoPlay
           muted
           playsInline
-          aria-label="Hình ảnh trực tiếp từ camera sau"
+          aria-label={source === 'rear' ? 'Hình ảnh trực tiếp từ camera sau'
+            : source === 'network' ? 'Hình ảnh trực tiếp từ camera mạng' : 'Hình ảnh trực tiếp từ webcam'}
         />
         {ready && !problem && <ScanOverlay region={region} onChange={onChange} />}
         {!ready && <div className="camera-empty" aria-hidden="true" />}
@@ -71,7 +75,7 @@ export function CameraPreview({
       {status === 'starting' && (
         <div className="camera-connecting" role="status">
           <span className="shutter-busy" aria-hidden="true" />
-          Đang mở camera…
+          {source === 'network' ? 'Đang kết nối camera mạng…' : 'Đang mở camera…'}
         </div>
       )}
       {children}

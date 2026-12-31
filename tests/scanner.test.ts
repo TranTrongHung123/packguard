@@ -7,6 +7,25 @@ import { ScanPolicy, demoShipments } from '../src/features/scanner/scan-policy.t
 import { pixelCrop, drawScanRegion } from '../src/features/scanner/crop.ts'
 import { ScannerLoop, type ScanScheduler } from '../src/features/scanner/scanner-loop.ts'
 
+test('a switch retains the time of the first matching frame, before decoding or confirmation', () => {
+  let now = 0
+  let tick!: () => void
+  let frame: string | null | undefined
+  const reports: [string, number][] = []
+  const loop = new ScannerLoop(() => {
+    now += 30 // time spent in the decoder
+    return frame
+  }, ['B'], (scan, firstSeenAt) => {
+    if (scan.count === 2) reports.push([scan.status, firstSeenAt])
+  }, (error) => { throw error }, {
+    schedule(fn) { tick = fn; return 1 }, cancel() {}, now: () => now,
+  })
+  loop.start()
+  for (frame of ['B', null, 'B', undefined, 'B', 'NEW', 'NEW']) tick()
+  loop.stop()
+  assert.deepEqual(reports, [['accepted', 60], ['invalid', 150]])
+})
+
 test('stable reads, duplicate suppression, invalid product, misses and stale evidence', () => {
   const policy = new ScanPolicy(demoShipments)
   assert.equal(policy.observe('SPX001', 0).status, 'candidate')

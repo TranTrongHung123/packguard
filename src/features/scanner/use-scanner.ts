@@ -8,8 +8,8 @@ export function useScanner(
   enabled: boolean,
   region: ScanRegion,
   allowed: readonly string[],
-  onCode?: (code: string) => void,
-  onUnknown?: (code: string) => boolean,
+  onCode?: (code: string, firstSeenAt: number) => void,
+  onUnknown?: (code: string, firstSeenAt: number) => boolean,
 ) {
   const regionRef = useRef(region)
   const callbackRef = useRef(onCode)
@@ -41,7 +41,7 @@ export function useScanner(
         loop = new ScannerLoop(
           createRegionReader(video, () => regionRef.current),
           allowed,
-          (scan) => {
+          (scan, firstSeenAt) => {
             setError('')
             setResult((previous) =>
               previous.status === scan.status && previous.code === scan.code && previous.count === scan.count
@@ -58,9 +58,9 @@ export function useScanner(
               scan.code &&
               lastUnknown.current !== scan.code
             ) {
-              if (unknownRef.current?.(scan.code)) lastUnknown.current = scan.code
+              if (unknownRef.current?.(scan.code, firstSeenAt)) lastUnknown.current = scan.code
             }
-            if (scan.status === 'accepted' && scan.code) callbackRef.current?.(scan.code)
+            if (scan.status === 'accepted' && scan.code) callbackRef.current?.(scan.code, firstSeenAt)
           },
           fail,
         )

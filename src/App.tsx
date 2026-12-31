@@ -3,6 +3,7 @@ import { useCameraTheme } from './features/theme/theme'
 import { EmployeeWorkspace } from './features/employee/employee-workspace'
 import { CameraActions } from './features/camera/camera-bar'
 import { CameraStart } from './features/camera/camera-start'
+import { localEndpoint, type CameraSource } from './features/camera/network-camera'
 import { Button } from './components/ui/button'
 import { useCamera } from './features/camera/use-camera'
 import { CameraPreview } from './features/camera/camera-preview'
@@ -38,12 +39,15 @@ export default function CameraPage({
   onSyncSlot,
 }: CameraProps) {
   const { videoRef, status, message, requestPending, start, stop, setBeforeRelease } = useCamera()
+  const [source, setSource] = useState<CameraSource['type']>('rear')
+  const [endpoint, setEndpoint] = useState(localEndpoint)
+  const [deviceId, setDeviceId] = useState('')
   const [portrait, setPortrait] = useState(false)
   const [customRegion, setCustomRegion] = useState<ScanRegion | null>(null)
   const region = customRegion ?? (portrait ? portraitRegion : defaultRegion)
   const [tool, setTool] = useState<CameraTool | null>(null)
   const [added, setAdded] = useState<string[]>([])
-  const [proposal, setProposal] = useState<string | null>(null)
+  const [proposal, setProposal] = useState<{ code: string; firstSeenAt?: number } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const codes = useMemo(() => [...new Set([...allowed, ...added])], [allowed, added])
   const ready = status === 'ready'
@@ -75,23 +79,31 @@ export default function CameraPage({
     setConfirming(false)
     setTool(null)
   }
-  function submitCode(code: string) {
+  function submitCode(code: string, firstSeenAt?: number) {
     if (confirming || !canScan || !isShipmentCode(code) || code === state.code) return
     if (codes.includes(code)) {
       dismiss()
-      recording.accept(code)
-    } else setProposal(code)
+      recording.accept(code, firstSeenAt)
+    } else setProposal({ code, firstSeenAt })
   }
-  const scanner = useScanner(videoRef, canScan && !confirming && !tool, region, codes, submitCode, (code) => {
-    if (proposal) return code === proposal
-    submitCode(code)
+  const scanner = useScanner(videoRef, canScan && !confirming && !tool, region, codes, submitCode, (code, firstSeenAt) => {
+    if (proposal) return code === proposal.code
+    submitCode(code, firstSeenAt)
     return true
   })
-  const startCamera = () => {
+  const startCamera = (selection: CameraSource) => {
+    if (selection.type === 'device') {
+      if (selection.deviceId !== deviceId) setCustomRegion(null)
+      setDeviceId(selection.deviceId ?? '')
+    }
+    if (selection.type === 'network') {
+      if (selection.endpoint !== endpoint) setCustomRegion(null)
+      setEndpoint(selection.endpoint)
+    }
     scanner.ignoreUntilMoved(null)
     dismiss()
     recording.unlockAudio()
-    start()
+    start(selection)
   }
   const stopCamera = () => {
     dismiss()
@@ -100,7 +112,7 @@ export default function CameraPage({
   const showProposal = proposal && (canScan || (confirming && ready))
   const problem = state.status === 'error' || recovery
   const finish = () => {
-    scanner.ignoreUntilMoved(proposal ?? state.code)
+    scanner.ignoreUntilMoved(proposal?.code ?? state.code)
     dismiss()
     void recording.finish()
   }
@@ -135,6 +147,7 @@ export default function CameraPage({
     >
       <CameraPreview
         videoRef={videoRef}
+        source={source}
         status={status}
         problem={problem}
         region={region}
@@ -144,13 +157,14 @@ export default function CameraPage({
         {ready && !problem && <RecordingPanel state={state} employeeCode={identity.employeeCode} />}
         {showProposal && !problem ? (
           <ConfirmCode
-            key={proposal}
-            code={proposal}
+            key={proposal.code}
+            code={proposal.code}
+            firstSeenAt={proposal.firstSeenAt}
             recording={recording}
             busy={confirming}
             setBusy={setConfirming}
             dismiss={() => {
-              scanner.ignoreUntilMoved(proposal)
+              scanner.ignoreUntilMoved(proposal.code)
               dismiss()
             }}
             onConfirmed={(code) => {
@@ -170,6 +184,14 @@ export default function CameraPage({
         {!active && !problem && (
           <CameraStart
             start={startCamera}
+            source={source}
+            endpoint={endpoint}
+            deviceId={deviceId}
+            changeSource={(type) => {
+              stop()
+              setCustomRegion(null)
+              setSource(type)
+            }}
             loading={state.status !== 'idle'}
             requestPending={requestPending}
             error={status === 'error' ? message : ''}

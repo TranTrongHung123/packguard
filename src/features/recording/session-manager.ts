@@ -1,4 +1,5 @@
 import { isShipmentCode, type ShipmentCheck } from '../employee/shipment-code.ts'
+import { orderTiming } from './order-video.ts'
 import type {
   RecorderFactory,
   RecorderPort,
@@ -17,7 +18,7 @@ export const initialRecordingState: RecordingState = {
   recovery: [],
   gaps: [],
 }
-type Current = { id: string; code: string; recorder: RecorderPort }
+type Current = { id: string; code: string; recorder: RecorderPort; lastFrameAt?: number }
 
 export class RecordingSessionManager {
   private state: RecordingState = { ...initialRecordingState }
@@ -90,7 +91,7 @@ export class RecordingSessionManager {
 
   // Keep the current recorder running during the request. Finish and interrupt
   // can cancel immediately, even if the server responds after the camera reopens.
-  async confirmNew(code: string, check: ShipmentCheck) {
+  async confirmNew(code: string, check: ShipmentCheck, firstSeenAt?: number) {
     if (
       this.disposed ||
       !this.initialized ||
@@ -115,7 +116,7 @@ export class RecordingSessionManager {
       }
       this.confirmation = null
       this.allowed.add(code)
-      await this.accept(code)
+      await this.accept(code, firstSeenAt)
       return 'confirmed'
     } catch {
       return this.confirmation === token ? 'failed' : 'cancelled'
@@ -138,7 +139,7 @@ export class RecordingSessionManager {
       .catch(() => {})
     return work
   }
-  accept(code: string): Promise<void> {
+  accept(code: string, firstSeenAt?: number): Promise<void> {
     if (
       this.disposed ||
       this.confirmation ||
@@ -166,7 +167,7 @@ export class RecordingSessionManager {
         let timing: Awaited<ReturnType<RecordingSessionManager['finalize']>> | undefined
         if (previous) {
           this.update({ status: 'switching', message: `Đang chốt ${previous} để chuyển sang ${code}…` })
-          timing = await this.finalize(false)
+          timing = await this.finalize(false, firstSeenAt)
         }
         if (this.interrupted || !this.live() || this.disposed)
           throw new Error('Camera bị gián đoạn. Chưa bắt đầu phiên tiếp theo.')
@@ -214,7 +215,7 @@ export class RecordingSessionManager {
       }
     })
   }
-  private async finalize(interrupted: boolean) {
+  private async finalize(interrupted: boolean, firstSeenAt?: number) {
     const current = this.current
     if (!current) throw new Error('Không có phiên ghi hình để lưu.')
     const output = await current.recorder.stop()
@@ -228,7 +229,12 @@ export class RecordingSessionManager {
         ? { shopId: this.identity.shopId, userId: this.identity.userId, syncStatus: 'pending' as const }
         : {}),
       startedAt: output.startedAt,
-      durationMs: Math.max(0, output.stopRequestedMono - output.startedMono),
+      // Exclude the time spent detecting a frozen feed from the duration.
+      // The interrupted source is still recoverable in full.
+      ...orderTiming(current.lastFrameAt === undefined || firstSeenAt !== undefined ? output : {
+        startedMono: output.startedMono,
+        stopRequestedMono: Math.min(output.stopRequestedMono, current.lastFrameAt),
+      }, firstSeenAt),
       mimeType: output.mimeType,
       blob: output.blob,
       outcome: !output.complete ? 'incomplete' : interrupted || this.interrupted ? 'interrupted' : 'complete',
@@ -288,9 +294,10 @@ export class RecordingSessionManager {
       }
     })
   }
-  interrupt(message = 'Camera bị gián đoạn. Kiểm tra video trước khi tiếp tục.'): Promise<void> {
+  interrupt(message = 'Camera bị gián đoạn. Kiểm tra video trước khi tiếp tục.', lastFrameAt?: number): Promise<void> {
     this.confirmation = null
     this.interrupted = true
+    if (this.current && lastFrameAt !== undefined) this.current.lastFrameAt = lastFrameAt
     // Request stop synchronously, before the camera owner releases tracks.
     if (this.current) void this.current.recorder.stop()
     if (this.pending) return this.pending
