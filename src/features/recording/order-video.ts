@@ -2,7 +2,7 @@ import type { RecorderOutput, SavedVideo } from './types.ts'
 
 // Allow for the label entering the frame before it becomes readable. On a very
 // short order, retain at least two thirds of the footage before the scan.
-const leadMs = 600
+export const leadMs = 600
 
 export function orderTiming(
   { startedMono, stopRequestedMono }: Pick<RecorderOutput, 'startedMono' | 'stopRequestedMono'>,

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { containRect, previewSize, type ScanRegion } from './scan-region'
+import { containRect, type ScanRegion } from './scan-region'
+import { observeVideoSize } from './video-size'
 import { ScanOverlay } from './scan-overlay'
 import type { CameraStatus } from './camera-controller'
 import type { CameraSource } from './network-camera'
@@ -15,8 +16,8 @@ interface PreviewProps {
   children?: ReactNode
 }
 
-// Fit the original image, including its edges, between the toolbar and the camera controls.
-// Keep the video mounted across state changes so no layout change releases the stream.
+// The browser fits the stream directly into the available space. Only the
+// scan overlay depends on dimensions reported by the current video.
 export function CameraPreview({
   videoRef,
   status,
@@ -28,38 +29,30 @@ export function CameraPreview({
   children,
 }: PreviewProps) {
   const viewport = useRef<HTMLElement>(null)
-  const lastImage = useRef<{ width: number; height: number; landscape: boolean } | null>(null)
   const [bounds, setBounds] = useState(() => containRect(0, 0, 0, 0))
   const ready = status === 'ready'
   useLayoutEffect(() => {
     const parent = viewport.current
     const video = videoRef.current
-    if (!parent || !video) return
+    if (!ready || !parent || !video) return
     const fit = () => {
-      const landscape = window.matchMedia('(orientation: landscape)').matches
-      if (ready && video.videoWidth && video.videoHeight) {
-        lastImage.current = { width: video.videoWidth, height: video.videoHeight, landscape }
-        onPortrait(video.videoHeight > video.videoWidth)
-      }
+      const { videoWidth, videoHeight } = video
       const { width, height } = parent.getBoundingClientRect()
-      const source = previewSize(landscape, lastImage.current)
-      setBounds(containRect(width, height, source.width, source.height))
+      if (videoWidth && videoHeight) onPortrait(videoHeight > videoWidth)
+      setBounds(containRect(width, height, videoWidth, videoHeight))
     }
     const observer = new ResizeObserver(fit)
     observer.observe(parent)
-    video.addEventListener('resize', fit)
-    video.addEventListener('loadedmetadata', fit)
-    fit()
+    const stop = observeVideoSize(video, fit)
     return () => {
       observer.disconnect()
-      video.removeEventListener('resize', fit)
-      video.removeEventListener('loadedmetadata', fit)
+      stop()
     }
   }, [videoRef, ready, onPortrait])
 
   return (
     <section className="camera-viewport" aria-label="Camera trực tiếp" ref={viewport}>
-      <div className="camera-stage" style={bounds.width ? bounds : { visibility: 'hidden' }}>
+      <div className="camera-stage">
         <video
           ref={videoRef}
           className="camera-video"
@@ -69,8 +62,11 @@ export function CameraPreview({
           aria-label={source === 'rear' ? 'Hình ảnh trực tiếp từ camera sau'
             : source === 'network' ? 'Hình ảnh trực tiếp từ camera mạng' : 'Hình ảnh trực tiếp từ webcam'}
         />
-        {ready && !problem && <ScanOverlay region={region} onChange={onChange} />}
-        {!ready && <div className="camera-empty" aria-hidden="true" />}
+        {ready && !problem && bounds.width > 0 && (
+          <div className="camera-guides" style={bounds}>
+            <ScanOverlay region={region} onChange={onChange} />
+          </div>
+        )}
       </div>
       {status === 'starting' && (
         <div className="camera-connecting" role="status">

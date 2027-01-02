@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   containRect,
-  previewSize,
   defaultRegion,
   portraitRegion,
   minimumRegionSize,
   transformRegion,
   type RegionAction,
 } from '../src/features/camera/scan-region.ts'
+import { observeVideoSize } from '../src/features/camera/video-size.ts'
 
 test('dragging clamps to all image edges without changing size', () => {
   const topLeft = transformRegion(defaultRegion, 'move', -100, -100)
@@ -61,13 +61,33 @@ test('preview uses the full available area without cropping and centers the port
   assert.ok(portraitRegion.height >= minimumRegionSize)
 })
 
-test('the camera keeps its last aspect ratio across stop, permission and restart', () => {
-  const last = { width: 960, height: 1280, landscape: false }
-  assert.deepEqual(previewSize(false, null), { width: 9, height: 16 })
-  assert.deepEqual(previewSize(true, null), { width: 16, height: 9 })
-  assert.deepEqual(previewSize(false, last), { width: 960, height: 1280 })
-  assert.deepEqual(previewSize(true, last), { width: 1280, height: 960 })
-  const before = containRect(365, 605, last.width, last.height)
-  const stopped = previewSize(false, last)
-  assert.deepEqual(containRect(365, 605, stopped.width, stopped.height), before)
+test('reopening realigns the scan overlay when the stream initially reports the previous orientation', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const video = Object.assign(new EventTarget(), { videoWidth: 960, videoHeight: 540 })
+  const measurements: ReturnType<typeof containRect>[] = []
+  function start() {
+    return observeVideoSize(video as HTMLVideoElement, () => {
+      measurements.push(containRect(370, 576, video.videoWidth, video.videoHeight))
+    })
+  }
+  const stop = start()
+  assert.deepEqual(measurements[0], containRect(370, 576, 960, 540))
+  stop()
+  const stopAgain = start()
+  assert.equal(measurements.length, 2)
+  video.videoWidth = 540
+  video.videoHeight = 960
+  t.mock.timers.tick(250)
+  assert.deepEqual(measurements.at(-1), { width: 324, height: 576, left: 23, top: 0 })
+  t.mock.timers.tick(1000)
+  assert.equal(measurements.length, 3)
+  video.videoWidth = 1280
+  video.videoHeight = 720
+  video.dispatchEvent(new Event('resize'))
+  assert.deepEqual(measurements.at(-1), containRect(370, 576, 1280, 720))
+  stopAgain()
+  video.videoWidth = 0
+  video.dispatchEvent(new Event('resize'))
+  t.mock.timers.tick(1000)
+  assert.equal(measurements.length, 4)
 })

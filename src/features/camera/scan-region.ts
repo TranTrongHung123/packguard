@@ -20,18 +20,6 @@ export function transformRegion(region: ScanRegion, action: RegionAction, dx: nu
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-// Match the camera's last native ratio through permission prompts and restarts.
-// If the phone was rotated while stopped, rotate the placeholder as well.
-export function previewSize(
-  landscape: boolean,
-  last: { width: number; height: number; landscape: boolean } | null,
-) {
-  const image = last ?? { width: 9, height: 16, landscape: false }
-  return landscape === image.landscape
-    ? { width: image.width, height: image.height }
-    : { width: image.height, height: image.width }
-}
-
 export function containRect(width: number, height: number, videoWidth: number, videoHeight: number) {
   if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return { left: 0, top: 0, width: 0, height: 0 }
   const scale = Math.min(width / videoWidth, height / videoHeight)

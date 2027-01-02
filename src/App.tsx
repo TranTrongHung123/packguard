@@ -13,6 +13,7 @@ import type { RecordingIdentity } from './features/recording/types'
 import { useScanner } from './features/scanner/use-scanner'
 import { ScannerStatus } from './features/scanner/scanner-status'
 import { useRecording } from './features/recording/use-recording'
+import { useOrderBoundary } from './features/recording/use-order-boundary'
 import { RecordingPanel, RecordingError } from './features/recording/recording-panel'
 import { RecoveryVideos } from './features/recording/video-list'
 import { CameraTools, type CameraTool, type CodeRefresh } from './features/camera/camera-tools'
@@ -59,6 +60,7 @@ export default function CameraPage({
     setBeforeRelease(beforeRelease)
   }, [setBeforeRelease, beforeRelease])
   const capturing = state.status === 'recording'
+  const switchTime = useOrderBoundary(videoRef, capturing ? state.code : null)
   const canScan = ready && (state.status === 'idle' || capturing)
   const recovery = state.recovery.length > 0
   const busy =
@@ -81,10 +83,11 @@ export default function CameraPage({
   }
   function submitCode(code: string, firstSeenAt?: number) {
     if (confirming || !canScan || !isShipmentCode(code) || code === state.code) return
+    const boundary = firstSeenAt === undefined ? undefined : switchTime(code, firstSeenAt)
     if (codes.includes(code)) {
       dismiss()
-      recording.accept(code, firstSeenAt)
-    } else setProposal({ code, firstSeenAt })
+      recording.accept(code, boundary)
+    } else setProposal({ code, firstSeenAt: boundary })
   }
   const scanner = useScanner(videoRef, canScan && !confirming && !tool, region, codes, submitCode, (code, firstSeenAt) => {
     if (proposal) return code === proposal.code

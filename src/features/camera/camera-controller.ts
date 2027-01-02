@@ -40,6 +40,7 @@ export class CameraController {
   private state: CameraState = { ...initialCameraState }
   private stream: MediaStream | null = null
   private generation = 0
+  private rearDeviceId?: string
   private disposed = false
   private cleanupListeners: (() => void)[] = []
   private video: HTMLVideoElement
@@ -118,15 +119,16 @@ export class CameraController {
         })
         clearTimeout(timer)
       } else {
+        const video: MediaTrackConstraints = { width: { ideal: 1920 }, height: { ideal: 1080 } }
+        if (source.type === 'rear') {
+          video.facingMode = { exact: 'environment' }
+          // Prefer the last working lens, but allow a different rear camera if its ID changed.
+          if (this.rearDeviceId) video.deviceId = { ideal: this.rearDeviceId }
+        } else if (source.deviceId) {
+          video.deviceId = { exact: source.deviceId }
+        }
         try {
-          stream = await mediaDevices!.getUserMedia({
-            audio: false,
-            video: {
-              ...(source.type === 'rear' ? { facingMode: { exact: 'environment' } }
-                : source.deviceId ? { deviceId: { exact: source.deviceId } } : {}),
-              width: { ideal: 1920 }, height: { ideal: 1080 },
-            },
-          })
+          stream = await mediaDevices!.getUserMedia({ audio: false, video })
         } finally {
           // getUserMedia cannot be aborted. Do not stack permission requests.
           this.update({ requestPending: false })
@@ -142,7 +144,7 @@ export class CameraController {
         this.fail('Camera không cung cấp hình ảnh. Hãy mở lại camera.')
         return
       }
-      const facing = track.getSettings().facingMode
+      const { facingMode: facing, deviceId } = track.getSettings()
       if (source.type === 'rear' && facing && facing !== 'environment') {
         this.fail('Không mở được camera sau. Hãy kiểm tra camera rồi thử lại.')
         return
@@ -150,21 +152,25 @@ export class CameraController {
       this.listen(track, 'ended', () => this.interrupt())
       this.listen(track, 'mute', () => this.interrupt())
       if (network) this.watchFrames()
-      // track.stop() by a dependent module does not dispatch an ended event.
-      const healthTimer = setInterval(() => {
-        if (track.readyState === 'ended') this.interrupt()
-      }, 1000)
-      this.cleanupListeners.push(() => clearInterval(healthTimer))
       this.listen(this.video, 'error', () => this.interrupt())
       this.listen(this.video, 'pause', () => {
         if (this.state.status === 'ready') this.interrupt()
       })
       let playResolved = false
       const checkReady = () => {
-        if (generation !== this.generation || !playResolved || this.video.paused || this.video.readyState < 2 || !this.video.videoWidth || !this.video.videoHeight || track.muted) return
+        if (generation !== this.generation || this.state.status !== 'starting' || !playResolved || this.video.paused ||
+          this.video.readyState < 2 || !this.video.videoWidth || !this.video.videoHeight || track.muted) return
         clearTimeout(timeout)
+        if (source.type === 'rear') this.rearDeviceId = deviceId
         this.update({ status: 'ready', message: 'Camera đang mở. Căn vùng quét vào vị trí đặt nhãn vận chuyển.' })
       }
+      // Catch a late first image with no resize event, and track.stop()
+      // from another module (which does not dispatch an ended event).
+      const healthTimer = setInterval(() => {
+        if (track.readyState === 'ended') this.interrupt()
+        else if (this.state.status === 'starting') checkReady()
+      }, 1000)
+      this.cleanupListeners.push(() => clearInterval(healthTimer))
       const timeout = setTimeout(() => this.fail('Camera chưa phát được hình ảnh. Hãy dừng, kiểm tra camera rồi mở lại.'), this.startupTimeoutMs)
       this.cleanupListeners.push(() => clearTimeout(timeout))
       this.listen(this.video, 'loadeddata', checkReady)

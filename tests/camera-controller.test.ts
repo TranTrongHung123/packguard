@@ -63,6 +63,26 @@ test('open, stop, reopen requests rear camera without microphone and releases ea
   context.controller.dispose()
 })
 
+test('reopening prefers the last working rear lens without overriding a selected webcam', async () => {
+  const requests: MediaTrackConstraints[] = []
+  const devices = ['rear-a', 'usb', 'rear-b', 'rear-b']
+  const context = setup(async (constraints) => {
+    const deviceId = devices[requests.length]
+    const { track, stream } = streamWith()
+    track.getSettings = () => ({ facingMode: 'environment', deviceId })
+    requests.push(constraints?.video as MediaTrackConstraints)
+    return stream
+  })
+  const sources: CameraSource[] = [{ type: 'rear' }, { type: 'device', deviceId: 'usb' }, { type: 'rear' }, { type: 'rear' }]
+  for (const source of sources) {
+    await context.controller.start(source)
+    assert.equal(context.latest().status, 'ready')
+    context.controller.stop()
+  }
+  assert.deepEqual(requests.map((r) => r.deviceId), [undefined, { exact: 'usb' }, { ideal: 'rear-a' }, { ideal: 'rear-b' }])
+  context.controller.dispose()
+})
+
 test('double start and restart while a cancelled permission request is pending are blocked', async () => {
   const request = deferred<MediaStream>()
   const item = streamWith()
@@ -142,6 +162,21 @@ test('ready waits for playback and image dimensions', async () => {
   context.video.readyState = 2
   context.video.dispatchEvent(new Event('loadeddata'))
   assert.equal(context.latest().status, 'ready')
+  context.controller.dispose()
+})
+
+test('playback can become ready when dimensions arrive without a video event', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const context = setup(async () => streamWith().stream)
+  context.video.videoWidth = 0
+  await context.controller.start()
+  assert.equal(context.latest().status, 'starting')
+  context.video.videoWidth = 1920
+  t.mock.timers.tick(1000)
+  assert.equal(context.latest().status, 'ready')
+  context.controller.stop()
+  t.mock.timers.tick(1000)
+  assert.equal(context.latest().status, 'idle')
   context.controller.dispose()
 })
 
